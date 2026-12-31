@@ -1,8 +1,6 @@
 using System;
 using System.Collections;
-using System.Collections.Frozen;
 using System.Collections.Generic;
-using System.Linq;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 
@@ -27,33 +25,6 @@ public static class EnumSet
 
     public static EnumSet<T> Of<T>(IEnumerable<T> items) where T : struct, Enum =>
         new(items);
-}
-
-internal static class EnumMetadata<T> where T : struct, Enum
-{
-    internal static readonly T[] Values = Enum.GetValues<T>().Distinct().ToArray();
-    internal static readonly FrozenDictionary<T, int> BitPosition;
-    internal static readonly bool IsLarge = Values.Length > 64;
-    internal static readonly int BucketCount = (Values.Length + 63) >> 6;
-    internal static readonly ulong LastBucketMask;
-
-    static EnumMetadata()
-    {
-        var bitPositionDictionary = new Dictionary<T, int>(Values.Length);
-        for (var i = 0; i < Values.Length; i++)
-            bitPositionDictionary.TryAdd(Values[i], i);
-        BitPosition = bitPositionDictionary.ToFrozenDictionary();
-
-        if (Values.Length == 0)
-        {
-            LastBucketMask = 0UL;
-        }
-        else
-        {
-            var rem = Values.Length & 63;
-            LastBucketMask = rem == 0 ? ulong.MaxValue : (1UL << rem) - 1;
-        }
-    }
 }
 
 [CollectionBuilder(typeof(EnumSet), nameof(EnumSet.Create))]
@@ -125,7 +96,7 @@ public class EnumSet<T> : ISet<T>, IReadOnlySet<T> where T : struct, Enum
 
     public bool Add(T item)
     {
-        if (!EnumMetadata<T>.BitPosition.TryGetValue(item, out var bit))
+        if (!EnumMetadata<T>.TryGetBitPosition(item, out var bit))
             throw new ArgumentOutOfRangeException(nameof(item), item, $"Value '{item}' is not a defined member of enum '{typeof(T).Name}'.");
 
         if (!EnumMetadata<T>.IsLarge)
@@ -146,7 +117,7 @@ public class EnumSet<T> : ISet<T>, IReadOnlySet<T> where T : struct, Enum
 
     public bool Remove(T item)
     {
-        if (!EnumMetadata<T>.BitPosition.TryGetValue(item, out var bit))
+        if (!EnumMetadata<T>.TryGetBitPosition(item, out var bit))
             return false;
 
         if (!EnumMetadata<T>.IsLarge)
@@ -164,7 +135,7 @@ public class EnumSet<T> : ISet<T>, IReadOnlySet<T> where T : struct, Enum
 
     public bool Contains(T item)
     {
-        if (!EnumMetadata<T>.BitPosition.TryGetValue(item, out var bit))
+        if (!EnumMetadata<T>.TryGetBitPosition(item, out var bit))
             return false;
 
         return !EnumMetadata<T>.IsLarge
