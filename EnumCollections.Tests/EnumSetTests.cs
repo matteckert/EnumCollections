@@ -1880,6 +1880,273 @@ public class EnumSetTests
         }
     }
 
+    [TestFixture]
+    public class GivenJavaFactoryMethods
+    {
+        [Test]
+        public void WhenNoneOfCalled_Small_ThenEmpty()
+        {
+            var set = EnumSet.NoneOf<SmallEnum>();
+            Assert.That(set, Is.Empty);
+            Assert.That(set.Count, Is.EqualTo(0));
+            Assert.That(set.Contains(A), Is.False);
+            Assert.That(set.Contains(B), Is.False);
+            Assert.That(set.Contains(C), Is.False);
+            Assert.That(set.Contains(D), Is.False);
+            Assert.That(set.SetEquals(EnumSet.Of<SmallEnum>()), Is.True);
+            Assert.That(set.ToList(), Is.Empty);
+        }
+
+        [Test]
+        public void WhenNoneOfCalled_Large_ThenEmpty()
+        {
+            var set = EnumSet.NoneOf<LargeEnum>();
+            Assert.That(set, Is.Empty);
+            Assert.That(set.Count, Is.EqualTo(0));
+            Assert.That(set.Contains(E00), Is.False);
+            Assert.That(set.Contains(E63), Is.False);
+            Assert.That(set.Contains(E64), Is.False);
+            Assert.That(set.Contains(E69), Is.False);
+            Assert.That(set.SetEquals(EnumSet.Of<LargeEnum>()), Is.True);
+            Assert.That(set.ToList(), Is.Empty);
+        }
+
+        [Test]
+        public void WhenNoneOfCalled_VeryLarge_ThenEmpty()
+        {
+            var set = EnumSet.NoneOf<VeryLargeEnum>();
+            Assert.That(set, Is.Empty);
+            Assert.That(set.Count, Is.EqualTo(0));
+            Assert.That(set.ToList(), Is.Empty);
+        }
+
+        [Test]
+        public void WhenNoneOfCalled_EmptyEnum_ThenEmpty()
+        {
+            var set = EnumSet.NoneOf<EmptyEnum>();
+            Assert.That(set, Is.Empty);
+            Assert.That(set.Count, Is.EqualTo(0));
+            Assert.That(set.ToList(), Is.Empty);
+        }
+
+        [Test]
+        public void WhenNoneOfMutated_ThenReturnsFreshMutableInstance()
+        {
+            var first = EnumSet.NoneOf<SmallEnum>();
+            var second = EnumSet.NoneOf<SmallEnum>();
+            first.Add(A);
+            Assert.That(first, Contains.Item(A));
+            Assert.That(second, Is.Empty);
+        }
+
+        [Test]
+        public void WhenAllOfCalled_SmallWithAliases_ThenContainsAllDistinctValues()
+        {
+            var set = EnumSet.AllOf<SmallEnum>();
+            Assert.That(set.Count, Is.EqualTo(3));
+            Assert.That(set.Contains(A), Is.True);
+            Assert.That(set.Contains(B), Is.True);
+            Assert.That(set.Contains(C), Is.True);
+            Assert.That(set.Contains(D), Is.True);
+            Assert.That(set.SetEquals(EnumSet.Of(A, B, C)), Is.True);
+            Assert.That(set.SetEquals(Enum.GetValues<SmallEnum>()), Is.True);
+            Assert.That(set.ToList(), Is.EquivalentTo(new[] { A, B, C }));
+        }
+
+        [Test]
+        public void WhenAllOfCalled_Exact64_ThenContainsAll64Values()
+        {
+            var allValues = Enum.GetValues<Exact64Enum>();
+            var set = EnumSet.AllOf<Exact64Enum>();
+
+            Assert.That(set.Count, Is.EqualTo(64));
+            foreach (var v in allValues)
+                Assert.That(set.Contains(v), Is.True);
+            Assert.That(set.SetEquals(EnumSet.Of(allValues)), Is.True);
+            Assert.That(set.ToList(), Is.EquivalentTo(allValues));
+        }
+
+        [Test]
+        public void WhenAllOfCalled_AliasedOver64_ThenContainsAllDistinctValues()
+        {
+            var declared = Enum.GetValues<AliasedOver64Enum>();
+            var set = EnumSet.AllOf<AliasedOver64Enum>();
+
+            Assert.That(set.Count, Is.EqualTo(60));
+            foreach (var v in declared)
+                Assert.That(set.Contains(v), Is.True);
+            Assert.That(set.SetEquals(EnumSet.Of(declared)), Is.True);
+            Assert.That(set.ToList(), Has.Count.EqualTo(60));
+        }
+
+        [Test]
+        public void WhenAllOfCalled_Large_ThenContainsAllValuesAcrossBuckets()
+        {
+            var allValues = Enum.GetValues<LargeEnum>();
+            var set = EnumSet.AllOf<LargeEnum>();
+
+            Assert.That(set.Count, Is.EqualTo(allValues.Length));
+            foreach (var v in allValues)
+                Assert.That(set.Contains(v), Is.True);
+            Assert.That(set.SetEquals(EnumSet.Of(allValues)), Is.True);
+            Assert.That(set.ToList(), Is.EquivalentTo(allValues));
+        }
+
+        [Test]
+        public void WhenAllOfCalled_VeryLarge_ThenContainsAllValuesAcrossThreeBuckets()
+        {
+            var allValues = Enum.GetValues<VeryLargeEnum>();
+            var set = EnumSet.AllOf<VeryLargeEnum>();
+
+            Assert.That(set.Count, Is.EqualTo(allValues.Length));
+            foreach (var v in allValues)
+                Assert.That(set.Contains(v), Is.True);
+            Assert.That(set.SetEquals(EnumSet.Of(allValues)), Is.True);
+            Assert.That(set.ToList(), Is.EquivalentTo(allValues));
+        }
+
+        [Test]
+        public void WhenAllOfCalled_EmptyEnum_ThenEmpty()
+        {
+            var set = EnumSet.AllOf<EmptyEnum>();
+            Assert.That(set, Is.Empty);
+            Assert.That(set.Count, Is.EqualTo(0));
+            Assert.That(set.SetEquals(EnumSet.NoneOf<EmptyEnum>()), Is.True);
+            Assert.That(set.ToList(), Is.Empty);
+        }
+
+        [Test]
+        public void WhenComplementOfNull_ThenThrowsArgumentNullException()
+        {
+            Assert.That(() => EnumSet.ComplementOf<SmallEnum>(null!), Throws.ArgumentNullException);
+            Assert.That(() => EnumSet.ComplementOf<LargeEnum>(null!), Throws.ArgumentNullException);
+            Assert.That(() => EnumSet.ComplementOf<EmptyEnum>(null!), Throws.ArgumentNullException);
+        }
+
+        [Test]
+        public void WhenComplementOfEmpty_ThenEqualsAllOf()
+        {
+            Assert.That(EnumSet.ComplementOf(EnumSet.NoneOf<SmallEnum>()).SetEquals(EnumSet.AllOf<SmallEnum>()), Is.True);
+            Assert.That(EnumSet.ComplementOf(EnumSet.NoneOf<Exact64Enum>()).SetEquals(EnumSet.AllOf<Exact64Enum>()), Is.True);
+            Assert.That(EnumSet.ComplementOf(EnumSet.NoneOf<LargeEnum>()).SetEquals(EnumSet.AllOf<LargeEnum>()), Is.True);
+            Assert.That(EnumSet.ComplementOf(EnumSet.NoneOf<VeryLargeEnum>()).SetEquals(EnumSet.AllOf<VeryLargeEnum>()), Is.True);
+            Assert.That(EnumSet.ComplementOf(EnumSet.NoneOf<EmptyEnum>()).SetEquals(EnumSet.AllOf<EmptyEnum>()), Is.True);
+        }
+
+        [Test]
+        public void WhenComplementOfAllOf_ThenEmpty()
+        {
+            Assert.That(EnumSet.ComplementOf(EnumSet.AllOf<SmallEnum>()), Is.Empty);
+            Assert.That(EnumSet.ComplementOf(EnumSet.AllOf<Exact64Enum>()), Is.Empty);
+            Assert.That(EnumSet.ComplementOf(EnumSet.AllOf<LargeEnum>()), Is.Empty);
+            Assert.That(EnumSet.ComplementOf(EnumSet.AllOf<VeryLargeEnum>()), Is.Empty);
+            Assert.That(EnumSet.ComplementOf(EnumSet.AllOf<EmptyEnum>()), Is.Empty);
+        }
+
+        [Test]
+        public void WhenComplementOfPartialSet_Small_ThenContainsRemainingValues()
+        {
+            var original = EnumSet.Of(D);
+            var complement = EnumSet.ComplementOf(original);
+
+            Assert.That(complement.Count, Is.EqualTo(2));
+            Assert.That(complement.Contains(A), Is.True);
+            Assert.That(complement.Contains(C), Is.True);
+            Assert.That(complement.Contains(B), Is.False);
+            Assert.That(complement.Contains(D), Is.False);
+            Assert.That(complement.SetEquals(EnumSet.Of(A, C)), Is.True);
+            Assert.That(complement.ToList(), Is.EquivalentTo(new[] { A, C }));
+        }
+
+        [Test]
+        public void WhenComplementOfPartialSet_Exact64_ThenContainsRemainingValues()
+        {
+            var excluded = new[] { Exact64Enum.V00, Exact64Enum.V31, Exact64Enum.V63 };
+            var original = EnumSet.Of(excluded);
+            var complement = EnumSet.ComplementOf(original);
+            var expected = Enum.GetValues<Exact64Enum>().Except(excluded).ToArray();
+
+            Assert.That(complement.Count, Is.EqualTo(61));
+            Assert.That(complement.SetEquals(expected), Is.True);
+            Assert.That(complement.ToList(), Is.EquivalentTo(expected));
+        }
+
+        [Test]
+        public void WhenComplementOfPartialSet_Large_ThenContainsRemainingValues()
+        {
+            var excluded = new[] { E00, E63, E64, E69 };
+            var original = EnumSet.Of(excluded);
+            var complement = EnumSet.ComplementOf(original);
+            var expected = Enum.GetValues<LargeEnum>().Except(excluded).ToArray();
+
+            Assert.That(complement.Count, Is.EqualTo(expected.Length));
+            Assert.That(complement.Contains(E00), Is.False);
+            Assert.That(complement.Contains(E63), Is.False);
+            Assert.That(complement.Contains(E64), Is.False);
+            Assert.That(complement.Contains(E69), Is.False);
+            Assert.That(complement.Contains(E01), Is.True);
+            Assert.That(complement.Contains(E68), Is.True);
+            Assert.That(complement.SetEquals(expected), Is.True);
+            Assert.That(complement.ToList(), Is.EquivalentTo(expected));
+        }
+
+        [Test]
+        public void WhenComplementOfPartialSet_VeryLarge_ThenContainsRemainingValues()
+        {
+            var excluded = new[]
+            {
+                VeryLargeEnum.L000,
+                VeryLargeEnum.L063,
+                VeryLargeEnum.L064,
+                VeryLargeEnum.L127,
+                VeryLargeEnum.L128,
+                VeryLargeEnum.L135
+            };
+            var original = EnumSet.Of(excluded);
+            var complement = EnumSet.ComplementOf(original);
+            var expected = Enum.GetValues<VeryLargeEnum>().Except(excluded).ToArray();
+
+            Assert.That(complement.Count, Is.EqualTo(expected.Length));
+            Assert.That(complement.SetEquals(expected), Is.True);
+            Assert.That(complement.ToList(), Is.EquivalentTo(expected));
+        }
+
+        [Test]
+        public void WhenDoubleComplementApplied_ThenEqualsOriginalSet()
+        {
+            var small = EnumSet.Of(A, C);
+            Assert.That(EnumSet.ComplementOf(EnumSet.ComplementOf(small)).SetEquals(small), Is.True);
+
+            var exact64 = EnumSet.Of(Exact64Enum.V00, Exact64Enum.V32, Exact64Enum.V63);
+            Assert.That(EnumSet.ComplementOf(EnumSet.ComplementOf(exact64)).SetEquals(exact64), Is.True);
+
+            var large = EnumSet.Of(E00, E11, E63, E64, E69);
+            Assert.That(EnumSet.ComplementOf(EnumSet.ComplementOf(large)).SetEquals(large), Is.True);
+
+            var veryLarge = EnumSet.Of(VeryLargeEnum.L000, VeryLargeEnum.L070, VeryLargeEnum.L135);
+            Assert.That(EnumSet.ComplementOf(EnumSet.ComplementOf(veryLarge)).SetEquals(veryLarge), Is.True);
+
+            var empty = EnumSet.NoneOf<EmptyEnum>();
+            Assert.That(EnumSet.ComplementOf(EnumSet.ComplementOf(empty)).SetEquals(empty), Is.True);
+        }
+
+        [Test]
+        public void WhenComplementOfCalled_ThenOriginalSetIsNotMutated()
+        {
+            var smallOriginal = EnumSet.Of(A, B);
+            var smallComplement = EnumSet.ComplementOf(smallOriginal);
+            Assert.That(smallOriginal.SetEquals(EnumSet.Of(A, B)), Is.True);
+            smallComplement.Add(A);
+            Assert.That(smallOriginal.SetEquals(EnumSet.Of(A, B)), Is.True);
+
+            var largeOriginal = EnumSet.Of(E00, E68);
+            var largeComplement = EnumSet.ComplementOf(largeOriginal);
+            Assert.That(largeOriginal.SetEquals(EnumSet.Of(E00, E68)), Is.True);
+            largeComplement.Add(E00);
+            Assert.That(largeOriginal.SetEquals(EnumSet.Of(E00, E68)), Is.True);
+        }
+    }
+
     public enum EmptyEnum
     {
     }
