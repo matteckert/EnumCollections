@@ -12,11 +12,6 @@ on:
           - patch
           - minor
           - major
-      release_notes:
-        description: 'Optional NuGet package and GitHub release notes'
-        required: false
-        default: ''
-        type: string
       dry_run:
         description: 'Bump, build, test, and pack without committing, pushing to NuGet, or creating a GitHub Release'
         required: false
@@ -95,18 +90,14 @@ jobs:
       - name: Pack NuGet package
         shell: bash
         env:
-          RELEASE_NOTES: ${{ inputs.release_notes }}
+          VERSION: ${{ steps.bump.outputs.version }}
+          REPO: ${{ github.repository }}
         run: |
-          PACK_ARGS=(
-            EnumCollections/EnumCollections.csproj
-            -c Release
-            --no-build
-            -o ./nupkg
-          )
-          if [[ -n "$RELEASE_NOTES" ]]; then
-            PACK_ARGS+=("-p:PackageReleaseNotes=$RELEASE_NOTES")
-          fi
-          dotnet pack "${PACK_ARGS[@]}"
+          dotnet pack EnumCollections/EnumCollections.csproj \
+            -c Release \
+            --no-build \
+            -o ./nupkg \
+            "-p:PackageReleaseNotes=https://github.com/$REPO/releases/tag/v$VERSION"
 
       - name: Upload package artifacts
         uses: actions/upload-artifact@v4
@@ -149,18 +140,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.bump.outputs.version }}
-          RELEASE_NOTES: ${{ inputs.release_notes }}
         run: |
           TAG="v$VERSION"
           TARGET_SHA="$(git rev-parse HEAD)"
-          if [[ -n "$RELEASE_NOTES" ]]; then
-            gh release create "$TAG" ./nupkg/*.nupkg ./nupkg/*.snupkg \
-              --target "$TARGET_SHA" \
-              --title "$TAG" \
-              --notes "$RELEASE_NOTES"
-          else
-            gh release create "$TAG" ./nupkg/*.nupkg ./nupkg/*.snupkg \
-              --target "$TARGET_SHA" \
-              --title "$TAG" \
-              --generate-notes
-          fi
+          gh release create "$TAG" ./nupkg/*.nupkg ./nupkg/*.snupkg \
+            --target "$TARGET_SHA" \
+            --title "$TAG" \
+            --generate-notes
