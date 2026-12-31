@@ -54,14 +54,15 @@ internal sealed class ArrayEnumSet<T> : ISet<T> where T : struct, Enum
 
     public bool Remove(T item)
     {
-        var bucket = GetBucket(item);
+        if (!BitPosition.TryGetValue(item, out var bit)) return false;
+        var bucket = bit >> 6;
         var previous = _elements[bucket];
-        _elements[bucket] &= ~(1UL << BitPosition[item]);
+        _elements[bucket] &= ~(1UL << bit);
         return _elements[bucket] != previous;
     }
 
     public bool Contains(T item) => 
-        (_elements[GetBucket(item)] & 1UL << BitPosition[item]) != 0;
+        BitPosition.TryGetValue(item, out var bit) && (_elements[bit >> 6] & (1UL << bit)) != 0;
 
     public void SymmetricExceptWith(IEnumerable<T> other) => 
         ForOther(other, (i, a, b) => a[i] ^= b[i]);
