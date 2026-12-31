@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
@@ -13,7 +13,7 @@ namespace EnumCollections.Tests;
 [TestFixture]
 public class EnumSetTests
 {
-    private static TestCaseData Case(params object[] args)
+    private static TestCaseData Case(params object?[] args)
     {
         return new TestCaseData(args);
     }
@@ -526,6 +526,33 @@ public class EnumSetTests
         }
 
         [Test]
+        public void WhenCreatedViaCollectionExpression_ThenContainsAllElements()
+        {
+            EnumSet<SmallEnum> small = [A, B, C];
+            Assert.That(small, Is.EquivalentTo([A, B, C]));
+
+            EnumSet<LargeEnum> large = [E00, E63, E64, E69];
+            Assert.That(large, Is.EquivalentTo([E00, E63, E64, E69]));
+
+            EnumSet<SmallEnum> empty = [];
+            Assert.That(empty, Is.Empty);
+        }
+
+        [Test]
+        public void WhenUsedAsIReadOnlySet_ThenWorksAsExpected()
+        {
+            IReadOnlySet<SmallEnum> small = EnumSet.Of(A, B);
+            Assert.That(small.Count, Is.EqualTo(2));
+            Assert.That(small.Contains(A), Is.True);
+            Assert.That(small.IsSubsetOf([A, B, C]), Is.True);
+
+            IReadOnlySet<LargeEnum> large = EnumSet.Of(E00, E68);
+            Assert.That(large.Count, Is.EqualTo(2));
+            Assert.That(large.Contains(E68), Is.True);
+            Assert.That(large.Overlaps([E68, E69]), Is.True);
+        }
+
+        [Test]
         public void WhenSameElementsProvidedInDifferentOrders_ThenSetsAreEqual()
         {
             Assert.That(EnumSet.Of(A, B, C), Is.EqualTo(EnumSet.Of(C, B, A)));
@@ -564,6 +591,16 @@ public class EnumSetTests
             yield return Case(EnumSet.Of(A, B, C), B).Returns(false);
             yield return Case(EnumSet.Of(E00), E00).Returns(false);
             yield return Case(EnumSet.Of(E00, E68, E69), E68).Returns(false);
+        }
+
+        [Test]
+        public void WhenAddUndefinedItem_ThenThrowsArgumentOutOfRangeException()
+        {
+            var small = EnumSet.Of<SmallEnum>();
+            Assert.That(() => small.Add(default), Throws.TypeOf<ArgumentOutOfRangeException>());
+
+            var large = EnumSet.Of<LargeEnum>();
+            Assert.That(() => large.Add((LargeEnum)(-1)), Throws.TypeOf<ArgumentOutOfRangeException>());
         }
 
         [Test, TestCaseSource(nameof(WhenRemoveExistingItem_ThenReturnsTrue_Cases))]
@@ -696,7 +733,7 @@ public class EnumSetTests
         public void WhenIteratedViaNonGenericIEnumerable_ThenAllElementsYielded()
         {
             IEnumerable set = EnumSet.Of(A, B);
-            var items = new List<object>();
+            var items = new List<object?>();
             foreach (var e in set)
                 items.Add(e);
             Assert.That(items, Is.EquivalentTo(new object[] { A, B }));

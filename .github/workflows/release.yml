@@ -1,0 +1,116 @@
+name: Release to NuGet
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'SemVer version to release (e.g. 3.1.0)'
+        required: true
+        type: string
+      release_notes:
+        description: 'Optional NuGet package release notes'
+        required: false
+        default: ''
+        type: string
+      dry_run:
+        description: 'Build, test, and pack without pushing to NuGet or creating a GitHub Release'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+  id-token: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate version format
+        shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Invalid SemVer version '$VERSION'. Expected format like 3.1.0 or 3.1.0-preview.1"
+            exit 1
+          fi
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Restore dependencies
+        run: dotnet restore
+
+      - name: Build
+        run: dotnet build -c Release --no-restore -p:Version=${{ inputs.version }}
+
+      - name: Test
+        run: dotnet test -c Release --no-build --verbosity normal
+
+      - name: Pack NuGet package
+        shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
+          RELEASE_NOTES: ${{ inputs.release_notes }}
+        run: |
+          PACK_ARGS=(
+            EnumCollections/EnumCollections.csproj
+            -c Release
+            --no-build
+            -o ./nupkg
+            "-p:Version=$VERSION"
+          )
+          if [[ -n "$RELEASE_NOTES" ]]; then
+            PACK_ARGS+=("-p:PackageReleaseNotes=$RELEASE_NOTES")
+          fi
+          dotnet pack "${PACK_ARGS[@]}"
+
+      - name: Upload package artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: EnumCollections-${{ inputs.version }}
+          path: ./nupkg/*
+
+      # Requires a one-time Trusted Publishing policy on nuget.org for this repo & workflow,
+      # and a repository variable named NUGET_USER set to your nuget.org profile username.
+      - name: NuGet login (Trusted Publishing OIDC)
+        if: ${{ !inputs.dry_run }}
+        id: nuget_login
+        uses: NuGet/login@v1
+        with:
+          user: ${{ vars.NUGET_USER }}
+
+      - name: Push to NuGet.org
+        if: ${{ !inputs.dry_run }}
+        run: |
+          dotnet nuget push "./nupkg/*.nupkg" \
+            --api-key "${{ steps.nuget_login.outputs.NUGET_API_KEY }}" \
+            --source https://api.nuget.org/v3/index.json \
+            --skip-duplicate
+
+      - name: Create GitHub Release
+        if: ${{ !inputs.dry_run }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          RELEASE_NOTES: ${{ inputs.release_notes }}
+        run: |
+          TAG="v$VERSION"
+          if [[ -n "$RELEASE_NOTES" ]]; then
+            gh release create "$TAG" ./nupkg/*.nupkg ./nupkg/*.snupkg \
+              --title "$TAG" \
+              --notes "$RELEASE_NOTES"
+          else
+            gh release create "$TAG" ./nupkg/*.nupkg ./nupkg/*.snupkg \
+              --title "$TAG" \
+              --generate-notes
+          fi
