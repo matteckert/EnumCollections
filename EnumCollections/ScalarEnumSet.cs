@@ -50,13 +50,14 @@ internal sealed class ScalarEnumSet<T> : ISet<T> where T : struct, Enum
 
     public bool Remove(T item)
     {
+        if (!BitPosition.TryGetValue(item, out var bit)) return false;
         var previous = _elements;
-        _elements &= ~(1UL << BitPosition[item]);
+        _elements &= ~(1UL << bit);
         return _elements != previous;
     }
 
     public bool Contains(T item) =>
-        (_elements & 1UL << BitPosition[item]) != 0;
+        BitPosition.TryGetValue(item, out var bit) && (_elements & (1UL << bit)) != 0;
 
     public void SymmetricExceptWith(IEnumerable<T> other) =>
         _elements ^= EnumSetFrom(other)._elements;

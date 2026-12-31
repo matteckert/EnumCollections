@@ -103,6 +103,8 @@ public class EnumSetTests
             yield return Case(EnumSet.Of(A), A).Returns(true);
             yield return Case(EnumSet.Of(E00), E00).Returns(true);
             yield return Case(EnumSet.Of(E68), E68).Returns(true);
+            yield return Case(EnumSet.Of(B, C), default(SmallEnum)).Returns(false);
+            yield return Case(EnumSet.Of(E00, E64), (LargeEnum)(-1)).Returns(false);
         }
 
         [Test, TestCaseSource(nameof(WhenElementsAdded_ThenCountIsTotalNumberOfElements_Cases))]
@@ -592,6 +594,8 @@ public class EnumSetTests
             yield return Case(EnumSet.Of<LargeEnum>(), E00).Returns(false);
             yield return Case(EnumSet.Of(E00), E68).Returns(false);
             yield return Case(EnumSet.Of(E00, E68), E11).Returns(false);
+            yield return Case(EnumSet.Of(B, C), default(SmallEnum)).Returns(false);
+            yield return Case(EnumSet.Of(E00, E64), (LargeEnum)(-1)).Returns(false);
         }
 
         [Test]
