@@ -27,17 +27,29 @@ public static class EnumSet
         new(items);
 }
 
+internal interface IEnumBitmask<T> where T : struct, Enum
+{
+    ulong Scalar { get; }
+    ulong[]? Buckets { get; }
+}
+
 [CollectionBuilder(typeof(EnumSet), nameof(EnumSet.Create))]
-public class EnumSet<T> : ISet<T>, IReadOnlySet<T> where T : struct, Enum
+public class EnumSet<T> : ISet<T>, IReadOnlySet<T>, IEnumBitmask<T> where T : struct, Enum
 {
     private ulong _scalar;
     private readonly ulong[]? _array;
 
-    private EnumSet(ulong scalar) =>
+    internal EnumSet(ulong scalar) =>
         _scalar = scalar;
 
-    private EnumSet(ulong[] array) =>
+    internal EnumSet(ulong[] array) =>
         _array = array;
+
+    internal ulong Scalar => _scalar;
+    internal ulong[]? Buckets => _array;
+
+    ulong IEnumBitmask<T>.Scalar => _scalar;
+    ulong[]? IEnumBitmask<T>.Buckets => _array;
 
     public EnumSet()
     {
@@ -61,15 +73,15 @@ public class EnumSet<T> : ISet<T>, IReadOnlySet<T> where T : struct, Enum
         if (EnumMetadata<T>.IsLarge)
         {
             _array = new ulong[EnumMetadata<T>.BucketCount];
-            if (items is EnumSet<T> otherSet)
+            if (items is IEnumBitmask<T> otherMask)
             {
-                Array.Copy(otherSet._array!, _array, _array.Length);
+                Array.Copy(otherMask.Buckets!, _array, _array.Length);
                 return;
             }
         }
-        else if (items is EnumSet<T> otherSet)
+        else if (items is IEnumBitmask<T> otherMask)
         {
-            _scalar = otherSet._scalar;
+            _scalar = otherMask.Scalar;
             return;
         }
 
@@ -165,97 +177,99 @@ public class EnumSet<T> : ISet<T>, IReadOnlySet<T> where T : struct, Enum
 
     public bool SetEquals(IEnumerable<T> other)
     {
-        var otherSet = EnumSetFrom(other);
-
-        if (!EnumMetadata<T>.IsLarge)
-            return _scalar == otherSet._scalar;
-
-        for (var i = 0; i < _array!.Length; i++)
-            if (_array[i] != otherSet._array![i])
-                return false;
-        return true;
+        var otherMask = BitmaskFrom(other);
+        return BitmaskEquals(_scalar, _array, otherMask.Scalar, otherMask.Buckets);
     }
 
     public void UnionWith(IEnumerable<T> other)
     {
-        var otherSet = EnumSetFrom(other);
+        var otherMask = BitmaskFrom(other);
 
         if (!EnumMetadata<T>.IsLarge)
         {
-            _scalar |= otherSet._scalar;
+            _scalar |= otherMask.Scalar;
             return;
         }
 
+        var otherArray = otherMask.Buckets!;
         for (var i = 0; i < _array!.Length; i++)
-            _array[i] |= otherSet._array![i];
+            _array[i] |= otherArray[i];
     }
 
     public void IntersectWith(IEnumerable<T> other)
     {
-        var otherSet = EnumSetFrom(other);
+        var otherMask = BitmaskFrom(other);
 
         if (!EnumMetadata<T>.IsLarge)
         {
-            _scalar &= otherSet._scalar;
+            _scalar &= otherMask.Scalar;
             return;
         }
 
+        var otherArray = otherMask.Buckets!;
         for (var i = 0; i < _array!.Length; i++)
-            _array[i] &= otherSet._array![i];
+            _array[i] &= otherArray[i];
     }
 
     public void ExceptWith(IEnumerable<T> other)
     {
-        var otherSet = EnumSetFrom(other);
+        var otherMask = BitmaskFrom(other);
 
         if (!EnumMetadata<T>.IsLarge)
         {
-            _scalar &= ~otherSet._scalar;
+            _scalar &= ~otherMask.Scalar;
             return;
         }
 
+        var otherArray = otherMask.Buckets!;
         for (var i = 0; i < _array!.Length; i++)
-            _array[i] &= ~otherSet._array![i];
+            _array[i] &= ~otherArray[i];
     }
 
     public void SymmetricExceptWith(IEnumerable<T> other)
     {
-        var otherSet = EnumSetFrom(other);
+        var otherMask = BitmaskFrom(other);
 
         if (!EnumMetadata<T>.IsLarge)
         {
-            _scalar ^= otherSet._scalar;
+            _scalar ^= otherMask.Scalar;
             return;
         }
 
+        var otherArray = otherMask.Buckets!;
         for (var i = 0; i < _array!.Length; i++)
-            _array[i] ^= otherSet._array![i];
+            _array[i] ^= otherArray[i];
     }
 
     public bool Overlaps(IEnumerable<T> other)
     {
-        var otherSet = EnumSetFrom(other);
-
-        if (!EnumMetadata<T>.IsLarge)
-            return (_scalar & otherSet._scalar) != 0;
-
-        for (var i = 0; i < _array!.Length; i++)
-            if ((_array[i] & otherSet._array![i]) != 0)
-                return true;
-        return false;
+        var otherMask = BitmaskFrom(other);
+        return BitmaskOverlaps(_scalar, _array, otherMask.Scalar, otherMask.Buckets);
     }
 
-    public bool IsSubsetOf(IEnumerable<T> other) =>
-        IsSubset(this, EnumSetFrom(other));
+    public bool IsSubsetOf(IEnumerable<T> other)
+    {
+        var otherMask = BitmaskFrom(other);
+        return BitmaskIsSubset(_scalar, _array, otherMask.Scalar, otherMask.Buckets);
+    }
 
-    public bool IsProperSubsetOf(IEnumerable<T> other) =>
-        IsProperSubset(this, EnumSetFrom(other));
+    public bool IsProperSubsetOf(IEnumerable<T> other)
+    {
+        var otherMask = BitmaskFrom(other);
+        return BitmaskIsProperSubset(_scalar, _array, otherMask.Scalar, otherMask.Buckets);
+    }
 
-    public bool IsSupersetOf(IEnumerable<T> other) =>
-        IsSubset(EnumSetFrom(other), this);
+    public bool IsSupersetOf(IEnumerable<T> other)
+    {
+        var otherMask = BitmaskFrom(other);
+        return BitmaskIsSubset(otherMask.Scalar, otherMask.Buckets, _scalar, _array);
+    }
 
-    public bool IsProperSupersetOf(IEnumerable<T> other) =>
-        IsProperSubset(EnumSetFrom(other), this);
+    public bool IsProperSupersetOf(IEnumerable<T> other)
+    {
+        var otherMask = BitmaskFrom(other);
+        return BitmaskIsProperSubset(otherMask.Scalar, otherMask.Buckets, _scalar, _array);
+    }
 
     public Enumerator GetEnumerator() =>
         new(this);
@@ -331,27 +345,49 @@ public class EnumSet<T> : ISet<T>, IReadOnlySet<T> where T : struct, Enum
         public readonly void Dispose() { }
     }
 
-    private static bool IsSubset(EnumSet<T> a, EnumSet<T> b)
+    internal static bool BitmaskEquals(ulong aScalar, ulong[]? aArray, ulong bScalar, ulong[]? bArray)
     {
         if (!EnumMetadata<T>.IsLarge)
-            return (a._scalar & ~b._scalar) == 0;
+            return aScalar == bScalar;
 
-        for (var i = 0; i < a._array!.Length; i++)
-            if ((a._array[i] & ~b._array![i]) != 0)
+        for (var i = 0; i < aArray!.Length; i++)
+            if (aArray[i] != bArray![i])
                 return false;
         return true;
     }
 
-    private static bool IsProperSubset(EnumSet<T> a, EnumSet<T> b)
+    internal static bool BitmaskOverlaps(ulong aScalar, ulong[]? aArray, ulong bScalar, ulong[]? bArray)
     {
         if (!EnumMetadata<T>.IsLarge)
-            return (a._scalar & ~b._scalar) == 0 && a._scalar != b._scalar;
+            return (aScalar & bScalar) != 0;
+
+        for (var i = 0; i < aArray!.Length; i++)
+            if ((aArray[i] & bArray![i]) != 0)
+                return true;
+        return false;
+    }
+
+    internal static bool BitmaskIsSubset(ulong aScalar, ulong[]? aArray, ulong bScalar, ulong[]? bArray)
+    {
+        if (!EnumMetadata<T>.IsLarge)
+            return (aScalar & ~bScalar) == 0;
+
+        for (var i = 0; i < aArray!.Length; i++)
+            if ((aArray[i] & ~bArray![i]) != 0)
+                return false;
+        return true;
+    }
+
+    internal static bool BitmaskIsProperSubset(ulong aScalar, ulong[]? aArray, ulong bScalar, ulong[]? bArray)
+    {
+        if (!EnumMetadata<T>.IsLarge)
+            return (aScalar & ~bScalar) == 0 && aScalar != bScalar;
 
         var hasDifference = false;
-        for (var i = 0; i < a._array!.Length; i++)
+        for (var i = 0; i < aArray!.Length; i++)
         {
-            var aVal = a._array[i];
-            var bVal = b._array![i];
+            var aVal = aArray[i];
+            var bVal = bArray![i];
             if ((aVal & ~bVal) != 0)
                 return false;
             if (aVal != bVal)
@@ -388,9 +424,9 @@ public class EnumSet<T> : ISet<T>, IReadOnlySet<T> where T : struct, Enum
         return new EnumSet<T>(array);
     }
 
-    private static EnumSet<T> EnumSetFrom(IEnumerable<T> other)
+    internal static IEnumBitmask<T> BitmaskFrom(IEnumerable<T> other)
     {
         ArgumentNullException.ThrowIfNull(other);
-        return other as EnumSet<T> ?? new EnumSet<T>(other);
+        return other as IEnumBitmask<T> ?? new EnumSet<T>(other);
     }
 }
