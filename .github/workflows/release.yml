@@ -1,0 +1,166 @@
+name: Release to NuGet
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: 'Version bump type'
+        required: true
+        type: choice
+        default: patch
+        options:
+          - patch
+          - minor
+          - major
+      release_notes:
+        description: 'Optional NuGet package and GitHub release notes'
+        required: false
+        default: ''
+        type: string
+      dry_run:
+        description: 'Bump, build, test, and pack without committing, pushing to NuGet, or creating a GitHub Release'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+  id-token: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Bump version in EnumCollections.csproj
+        id: bump
+        shell: bash
+        env:
+          BUMP: ${{ inputs.bump }}
+        run: |
+          python3 - <<'EOF'
+          import os, re, sys
+
+          path = "EnumCollections/EnumCollections.csproj"
+          with open(path, "r", encoding="utf-8") as f:
+              text = f.read()
+
+          match = re.search(r"<Version>(\d+)\.(\d+)\.(\d+)(?:-[^<]+)?</Version>", text)
+          if not match:
+              sys.exit("Could not find <Version>X.Y.Z</Version> in EnumCollections.csproj")
+
+          major, minor, patch = map(int, match.groups())
+          bump = os.environ["BUMP"]
+          if bump == "major":
+              major, minor, patch = major + 1, 0, 0
+          elif bump == "minor":
+              minor, patch = minor + 1, 0
+          else:
+              patch += 1
+
+          new_version = f"{major}.{minor}.{patch}"
+          updated = re.sub(
+              r"<Version>[^<]+</Version>",
+              f"<Version>{new_version}</Version>",
+              text,
+              count=1,
+          )
+          with open(path, "w", encoding="utf-8") as f:
+              f.write(updated)
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write(f"version={new_version}\n")
+
+          print(f"Bumped version to {new_version}")
+          EOF
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Restore dependencies
+        run: dotnet restore
+
+      - name: Build
+        run: dotnet build -c Release --no-restore
+
+      - name: Test
+        run: dotnet test -c Release --no-build --verbosity normal
+
+      - name: Pack NuGet package
+        shell: bash
+        env:
+          RELEASE_NOTES: ${{ inputs.release_notes }}
+        run: |
+          PACK_ARGS=(
+            EnumCollections/EnumCollections.csproj
+            -c Release
+            --no-build
+            -o ./nupkg
+          )
+          if [[ -n "$RELEASE_NOTES" ]]; then
+            PACK_ARGS+=("-p:PackageReleaseNotes=$RELEASE_NOTES")
+          fi
+          dotnet pack "${PACK_ARGS[@]}"
+
+      - name: Upload package artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: EnumCollections-${{ steps.bump.outputs.version }}
+          path: ./nupkg/*
+
+      - name: Commit and push version bump
+        if: ${{ !inputs.dry_run }}
+        shell: bash
+        env:
+          VERSION: ${{ steps.bump.outputs.version }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add EnumCollections/EnumCollections.csproj
+          git commit -m "chore: bump version to v$VERSION"
+          git push origin "HEAD:${{ github.ref_name }}"
+
+      # Requires a one-time Trusted Publishing policy on nuget.org for this repo & workflow,
+      # and a repository variable named NUGET_USER set to your nuget.org profile username.
+      - name: NuGet login (Trusted Publishing OIDC)
+        if: ${{ !inputs.dry_run }}
+        id: nuget_login
+        uses: NuGet/login@v1
+        with:
+          user: ${{ vars.NUGET_USER }}
+
+      - name: Push to NuGet.org
+        if: ${{ !inputs.dry_run }}
+        run: |
+          dotnet nuget push "./nupkg/*.nupkg" \
+            --api-key "${{ steps.nuget_login.outputs.NUGET_API_KEY }}" \
+            --source https://api.nuget.org/v3/index.json \
+            --skip-duplicate
+
+      - name: Create GitHub Release
+        if: ${{ !inputs.dry_run }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.bump.outputs.version }}
+          RELEASE_NOTES: ${{ inputs.release_notes }}
+        run: |
+          TAG="v$VERSION"
+          TARGET_SHA="$(git rev-parse HEAD)"
+          if [[ -n "$RELEASE_NOTES" ]]; then
+            gh release create "$TAG" ./nupkg/*.nupkg ./nupkg/*.snupkg \
+              --target "$TARGET_SHA" \
+              --title "$TAG" \
+              --notes "$RELEASE_NOTES"
+          else
+            gh release create "$TAG" ./nupkg/*.nupkg ./nupkg/*.snupkg \
+              --target "$TARGET_SHA" \
+              --title "$TAG" \
+              --generate-notes
+          fi
