@@ -743,19 +743,22 @@ public class EnumSetTests
         public void WhenGetEnumeratorCalledTwice_ThenEachEnumeratorIsIndependent()
         {
             var set = EnumSet.Of(A, B, C);
-            using var e1 = set.GetEnumerator();
-            using var e2 = set.GetEnumerator();
+            var e1 = set.GetEnumerator();
+            var e2 = set.GetEnumerator();
             Assert.That(e1.MoveNext(), Is.True);
             Assert.That(e2.MoveNext(), Is.True);
             Assert.That(e1.Current, Is.EqualTo(e2.Current));
+            Assert.That(e1.MoveNext(), Is.True);
+            Assert.That(e1.Current, Is.Not.EqualTo(e2.Current));
         }
 
         [Test]
         public void WhenMoveNextCalledBeyondEnd_ThenReturnsFalse()
         {
             var set = EnumSet.Of(A);
-            using var enumerator = set.GetEnumerator();
+            var enumerator = set.GetEnumerator();
             Assert.That(enumerator.MoveNext(), Is.True);
+            Assert.That(enumerator.Current, Is.EqualTo(A));
             Assert.That(enumerator.MoveNext(), Is.False);
             Assert.That(enumerator.MoveNext(), Is.False);
         }
@@ -764,8 +767,9 @@ public class EnumSetTests
         public void WhenMoveNextCalledBeyondEnd_Large_ThenReturnsFalse()
         {
             var set = EnumSet.Of(E69);
-            using var enumerator = set.GetEnumerator();
+            var enumerator = set.GetEnumerator();
             Assert.That(enumerator.MoveNext(), Is.True);
+            Assert.That(enumerator.Current, Is.EqualTo(E69));
             Assert.That(enumerator.MoveNext(), Is.False);
             Assert.That(enumerator.MoveNext(), Is.False);
         }
@@ -774,7 +778,7 @@ public class EnumSetTests
         public void WhenResetCalled_ThenIterationRestarts()
         {
             var set = EnumSet.Of(A, B);
-            using var enumerator = set.GetEnumerator();
+            var enumerator = set.GetEnumerator();
             enumerator.MoveNext();
             enumerator.MoveNext();
             Assert.That(enumerator.MoveNext(), Is.False);
@@ -788,7 +792,7 @@ public class EnumSetTests
         public void WhenResetCalled_Large_ThenIterationRestarts()
         {
             var set = EnumSet.Of(E00, E68);
-            using var enumerator = set.GetEnumerator();
+            var enumerator = set.GetEnumerator();
             enumerator.MoveNext();
             enumerator.MoveNext();
             Assert.That(enumerator.MoveNext(), Is.False);
@@ -814,6 +818,151 @@ public class EnumSetTests
         {
             var items = EnumSet.Of(A, B, C).ToList();
             Assert.That(items, Is.EquivalentTo([A, B, C]));
+        }
+
+        [Test]
+        public void WhenGetEnumeratorCalled_ThenReturnsStructEnumerator()
+        {
+            Assert.That(typeof(EnumSet<SmallEnum>.Enumerator).IsValueType, Is.True);
+            Assert.That(typeof(EnumSet<LargeEnum>.Enumerator).IsValueType, Is.True);
+            Assert.That(
+                typeof(EnumSet<SmallEnum>).GetMethod(nameof(EnumSet<SmallEnum>.GetEnumerator))!.ReturnType,
+                Is.EqualTo(typeof(EnumSet<SmallEnum>.Enumerator)));
+            Assert.That(
+                typeof(EnumSet<LargeEnum>).GetMethod(nameof(EnumSet<LargeEnum>.GetEnumerator))!.ReturnType,
+                Is.EqualTo(typeof(EnumSet<LargeEnum>.Enumerator)));
+        }
+
+        [Test]
+        public void WhenIteratedViaGenericIEnumerable_ThenAllElementsYielded()
+        {
+            IEnumerable<SmallEnum> small = EnumSet.Of(A, B, C);
+            var smallItems = new List<SmallEnum>();
+            foreach (var e in small)
+                smallItems.Add(e);
+            Assert.That(smallItems, Is.EquivalentTo([A, B, C]));
+
+            IEnumerable<LargeEnum> large = EnumSet.Of(E00, E68, E69);
+            var largeItems = new List<LargeEnum>();
+            foreach (var e in large)
+                largeItems.Add(e);
+            Assert.That(largeItems, Is.EquivalentTo([E00, E68, E69]));
+        }
+
+        [Test]
+        public void WhenForeachIterated_ThenZeroHeapAllocations_Small()
+        {
+            var set = EnumSet.Of(A, B, C);
+            var count = 0;
+
+            foreach (var _ in set)
+                count++;
+
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            foreach (var _ in set)
+                count++;
+            var after = GC.GetAllocatedBytesForCurrentThread();
+
+            Assert.That(count, Is.EqualTo(6));
+            Assert.That(after - before, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void WhenForeachIterated_ThenZeroHeapAllocations_Large()
+        {
+            var set = EnumSet.Of(E00, E11, E63, E64, E69);
+            var count = 0;
+
+            foreach (var _ in set)
+                count++;
+
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            foreach (var _ in set)
+                count++;
+            var after = GC.GetAllocatedBytesForCurrentThread();
+
+            Assert.That(count, Is.EqualTo(10));
+            Assert.That(after - before, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void WhenDefaultEnumeratorUsed_ThenSafeAndEmpty_Small()
+        {
+            var enumerator = default(EnumSet<SmallEnum>.Enumerator);
+            Assert.That(enumerator.Current, Is.EqualTo(default(SmallEnum)));
+            Assert.That(enumerator.MoveNext(), Is.False);
+            Assert.That(enumerator.MoveNext(), Is.False);
+            Assert.DoesNotThrow(() => enumerator.Reset());
+            Assert.That(enumerator.MoveNext(), Is.False);
+            Assert.DoesNotThrow(() => enumerator.Dispose());
+        }
+
+        [Test]
+        public void WhenDefaultEnumeratorUsed_ThenSafeAndEmpty_Large()
+        {
+            var enumerator = default(EnumSet<LargeEnum>.Enumerator);
+            Assert.That(enumerator.Current, Is.EqualTo(default(LargeEnum)));
+            Assert.That(enumerator.MoveNext(), Is.False);
+            Assert.That(enumerator.MoveNext(), Is.False);
+            Assert.DoesNotThrow(() => enumerator.Reset());
+            Assert.That(enumerator.MoveNext(), Is.False);
+            Assert.DoesNotThrow(() => enumerator.Dispose());
+        }
+
+        [Test]
+        public void WhenIteratedAcrossSparseBuckets_ThenAllElementsYielded()
+        {
+            var set = EnumSet.Of(VeryLargeEnum.L000, VeryLargeEnum.L130);
+            var items = new List<VeryLargeEnum>();
+            foreach (var e in set)
+                items.Add(e);
+
+            Assert.That(items, Is.EqualTo(new[] { VeryLargeEnum.L000, VeryLargeEnum.L130 }));
+
+            var enumerator = set.GetEnumerator();
+            Assert.That(enumerator.MoveNext(), Is.True);
+            Assert.That(enumerator.Current, Is.EqualTo(VeryLargeEnum.L000));
+            Assert.That(enumerator.MoveNext(), Is.True);
+            Assert.That(enumerator.Current, Is.EqualTo(VeryLargeEnum.L130));
+            Assert.That(enumerator.MoveNext(), Is.False);
+
+            enumerator.Reset();
+            Assert.That(enumerator.MoveNext(), Is.True);
+            Assert.That(enumerator.Current, Is.EqualTo(VeryLargeEnum.L000));
+            Assert.That(enumerator.MoveNext(), Is.True);
+            Assert.That(enumerator.Current, Is.EqualTo(VeryLargeEnum.L130));
+            Assert.That(enumerator.MoveNext(), Is.False);
+        }
+
+        [Test]
+        public void WhenIteratedWithLeadingEmptyBuckets_ThenAllElementsYielded()
+        {
+            var set = EnumSet.Of(VeryLargeEnum.L130, VeryLargeEnum.L135);
+            var items = new List<VeryLargeEnum>();
+            foreach (var e in set)
+                items.Add(e);
+
+            Assert.That(items, Is.EqualTo(new[] { VeryLargeEnum.L130, VeryLargeEnum.L135 }));
+        }
+
+        [Test]
+        public void WhenIteratedAcrossAllThreeBuckets_ThenAllElementsYielded()
+        {
+            var expected = new[]
+            {
+                VeryLargeEnum.L000,
+                VeryLargeEnum.L063,
+                VeryLargeEnum.L064,
+                VeryLargeEnum.L127,
+                VeryLargeEnum.L128,
+                VeryLargeEnum.L135
+            };
+            var set = EnumSet.Of(expected);
+            var items = new List<VeryLargeEnum>();
+            foreach (var e in set)
+                items.Add(e);
+
+            Assert.That(items, Is.EqualTo(expected));
         }
     }
 
@@ -1875,5 +2024,145 @@ public class EnumSetTests
         Alias07 = 7,
         Alias08 = 8,
         Alias09 = 9
+    }
+
+    public enum VeryLargeEnum
+    {
+        L000,
+        L001,
+        L002,
+        L003,
+        L004,
+        L005,
+        L006,
+        L007,
+        L008,
+        L009,
+        L010,
+        L011,
+        L012,
+        L013,
+        L014,
+        L015,
+        L016,
+        L017,
+        L018,
+        L019,
+        L020,
+        L021,
+        L022,
+        L023,
+        L024,
+        L025,
+        L026,
+        L027,
+        L028,
+        L029,
+        L030,
+        L031,
+        L032,
+        L033,
+        L034,
+        L035,
+        L036,
+        L037,
+        L038,
+        L039,
+        L040,
+        L041,
+        L042,
+        L043,
+        L044,
+        L045,
+        L046,
+        L047,
+        L048,
+        L049,
+        L050,
+        L051,
+        L052,
+        L053,
+        L054,
+        L055,
+        L056,
+        L057,
+        L058,
+        L059,
+        L060,
+        L061,
+        L062,
+        L063,
+        L064,
+        L065,
+        L066,
+        L067,
+        L068,
+        L069,
+        L070,
+        L071,
+        L072,
+        L073,
+        L074,
+        L075,
+        L076,
+        L077,
+        L078,
+        L079,
+        L080,
+        L081,
+        L082,
+        L083,
+        L084,
+        L085,
+        L086,
+        L087,
+        L088,
+        L089,
+        L090,
+        L091,
+        L092,
+        L093,
+        L094,
+        L095,
+        L096,
+        L097,
+        L098,
+        L099,
+        L100,
+        L101,
+        L102,
+        L103,
+        L104,
+        L105,
+        L106,
+        L107,
+        L108,
+        L109,
+        L110,
+        L111,
+        L112,
+        L113,
+        L114,
+        L115,
+        L116,
+        L117,
+        L118,
+        L119,
+        L120,
+        L121,
+        L122,
+        L123,
+        L124,
+        L125,
+        L126,
+        L127,
+        L128,
+        L129,
+        L130,
+        L131,
+        L132,
+        L133,
+        L134,
+        L135
     }
 }
