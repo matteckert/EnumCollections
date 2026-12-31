@@ -13,6 +13,15 @@ public static class EnumSet
     public static EnumSet<T> Create<T>(ReadOnlySpan<T> items) where T : struct, Enum =>
         new(items);
 
+    public static EnumSet<T> NoneOf<T>() where T : struct, Enum =>
+        new();
+
+    public static EnumSet<T> AllOf<T>() where T : struct, Enum =>
+        EnumSet<T>.AllOf();
+
+    public static EnumSet<T> ComplementOf<T>(EnumSet<T> set) where T : struct, Enum =>
+        EnumSet<T>.ComplementOf(set);
+
     public static EnumSet<T> Of<T>(params ReadOnlySpan<T> items) where T : struct, Enum =>
         new(items);
 
@@ -52,6 +61,12 @@ public class EnumSet<T> : ISet<T>, IReadOnlySet<T> where T : struct, Enum
 {
     private ulong _scalar;
     private readonly ulong[]? _array;
+
+    private EnumSet(ulong scalar) =>
+        _scalar = scalar;
+
+    private EnumSet(ulong[] array) =>
+        _array = array;
 
     public EnumSet()
     {
@@ -372,6 +387,34 @@ public class EnumSet<T> : ISet<T>, IReadOnlySet<T> where T : struct, Enum
                 hasDifference = true;
         }
         return hasDifference;
+    }
+
+    internal static EnumSet<T> AllOf()
+    {
+        if (!EnumMetadata<T>.IsLarge)
+            return new EnumSet<T>(EnumMetadata<T>.LastBucketMask);
+
+        var array = new ulong[EnumMetadata<T>.BucketCount];
+        var lastIndex = array.Length - 1;
+        Array.Fill(array, ulong.MaxValue, 0, lastIndex);
+        array[lastIndex] = EnumMetadata<T>.LastBucketMask;
+        return new EnumSet<T>(array);
+    }
+
+    internal static EnumSet<T> ComplementOf(EnumSet<T> set)
+    {
+        ArgumentNullException.ThrowIfNull(set);
+
+        if (!EnumMetadata<T>.IsLarge)
+            return new EnumSet<T>(~set._scalar & EnumMetadata<T>.LastBucketMask);
+
+        var source = set._array!;
+        var array = new ulong[source.Length];
+        var lastIndex = array.Length - 1;
+        for (var i = 0; i < lastIndex; i++)
+            array[i] = ~source[i];
+        array[lastIndex] = ~source[lastIndex] & EnumMetadata<T>.LastBucketMask;
+        return new EnumSet<T>(array);
     }
 
     private static EnumSet<T> EnumSetFrom(IEnumerable<T> other)

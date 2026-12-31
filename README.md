@@ -23,8 +23,17 @@ dotnet add package EnumCollections
 
 - Performance characteristics are similar to [Java's EnumSet](http://docs.oracle.com/javase/7/docs/api/java/util/EnumSet.html).
 - More efficient with `Enum` types that have less than or equal to 64 values.
-- Static factory methods similar to the Java version are provided: `EnumSet.Of(Bird.Stork, ...)`
+- Static factory methods similar to the Java version are provided: `EnumSet.Of(...)`, `EnumSet.NoneOf<T>()`, `EnumSet.AllOf<T>()`, and `EnumSet.ComplementOf(set)`.
 - Supports C# collection expressions: `EnumSet<Bird> birds = [Bird.Stork, Bird.Puffin];`
+
+#### Factory Methods
+
+```csharp
+var empty = EnumSet.NoneOf<Bird>();               // {}
+var all = EnumSet.AllOf<Bird>();                  // { BlueJay, Stork, Puffin, Chicken }
+var some = EnumSet.Of(Bird.BlueJay, Bird.Stork);  // { BlueJay, Stork }
+var rest = EnumSet.ComplementOf(some);            // { Puffin, Chicken }
+```
 
 #### Notes
 1. `Enum` constants defined with the same value are treated as aliases:
@@ -46,5 +55,7 @@ dotnet add package EnumCollections
 2. When creating an empty `EnumSet`, specify the type:
 
     ```csharp
-    var a = EnumSet.Of<Bird>();
+    var a = EnumSet.NoneOf<Bird>();
+    // or:
+    var b = EnumSet.Of<Bird>();
     ```
