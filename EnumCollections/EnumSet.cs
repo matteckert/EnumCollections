@@ -271,39 +271,62 @@ public class EnumSet<T> : ISet<T>, IReadOnlySet<T> where T : struct, Enum
     public bool IsProperSupersetOf(IEnumerable<T> other) =>
         IsProperSubset(EnumSetFrom(other), this);
 
-    public IEnumerator<T> GetEnumerator() =>
-        new Enumerator(this);
+    public Enumerator GetEnumerator() =>
+        new(this);
+
+    IEnumerator<T> IEnumerable<T>.GetEnumerator() =>
+        GetEnumerator();
 
     IEnumerator IEnumerable.GetEnumerator() =>
         GetEnumerator();
 
-    private sealed class Enumerator(EnumSet<T> enumSet) : IEnumerator<T>
+    public struct Enumerator : IEnumerator<T>
     {
+        private readonly EnumSet<T>? _set;
+        private ulong _currentMask;
         private int _bucketIndex;
-        private ulong _currentBucket = EnumMetadata<T>.IsLarge ? enumSet._array![0] : enumSet._scalar;
+
+        internal Enumerator(EnumSet<T> set)
+        {
+            _set = set;
+            _bucketIndex = 0;
+            _currentMask = set._array is { Length: > 0 } arr ? arr[0] : set._scalar;
+            Current = default;
+        }
+
+        public T Current { get; private set; }
+
+        readonly object IEnumerator.Current =>
+            Current;
 
         public bool MoveNext()
         {
             if (!EnumMetadata<T>.IsLarge)
             {
-                if (_currentBucket == 0)
+                if (_currentMask == 0)
                     return false;
 
-                var scalarBit = BitOperations.TrailingZeroCount(_currentBucket);
-                _currentBucket &= _currentBucket - 1;
+                var scalarBit = BitOperations.TrailingZeroCount(_currentMask);
+                _currentMask &= _currentMask - 1;
                 Current = EnumMetadata<T>.Values[scalarBit];
                 return true;
             }
 
-            while (_currentBucket == 0)
+            var array = _set?._array;
+            if (array is null)
+                return false;
+
+            while (_currentMask == 0)
             {
-                if (++_bucketIndex >= enumSet._array!.Length)
+                var nextBucket = _bucketIndex + 1;
+                if (nextBucket >= array.Length)
                     return false;
-                _currentBucket = enumSet._array[_bucketIndex];
+                _bucketIndex = nextBucket;
+                _currentMask = array[nextBucket];
             }
 
-            var bit = BitOperations.TrailingZeroCount(_currentBucket);
-            _currentBucket &= _currentBucket - 1;
+            var bit = BitOperations.TrailingZeroCount(_currentMask);
+            _currentMask &= _currentMask - 1;
             Current = EnumMetadata<T>.Values[(_bucketIndex << 6) + bit];
             return true;
         }
@@ -311,16 +334,15 @@ public class EnumSet<T> : ISet<T>, IReadOnlySet<T> where T : struct, Enum
         public void Reset()
         {
             _bucketIndex = 0;
-            _currentBucket = EnumMetadata<T>.IsLarge ? enumSet._array![0] : enumSet._scalar;
+            _currentMask = _set is null
+                ? 0
+                : _set._array is { Length: > 0 } arr
+                    ? arr[0]
+                    : _set._scalar;
             Current = default;
         }
 
-        public T Current { get; private set; }
-
-        object IEnumerator.Current =>
-            Current;
-
-        public void Dispose() { }
+        public readonly void Dispose() { }
     }
 
     private static bool IsSubset(EnumSet<T> a, EnumSet<T> b)
