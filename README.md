@@ -6,7 +6,7 @@
 [![NuGet Downloads](https://img.shields.io/nuget/dt/EnumCollections.svg)](https://www.nuget.org/packages/EnumCollections)
 [![License](https://img.shields.io/github/license/matteckert/EnumCollections.svg)](https://github.com/matteckert/EnumCollections/blob/master/LICENSE)
 
-Port of Java's EnumSet collection to C#
+Port of Java's `EnumSet` and `EnumMap` collections to C#
 -----------------------------------
 
 ### Installation
@@ -59,3 +59,36 @@ var rest = EnumSet.ComplementOf(some);            // { Puffin, Chicken }
     // or:
     var b = EnumSet.Of<Bird>();
     ```
+
+### EnumMap
+
+#### Overview
+
+- Mutable, array-backed dictionary (`EnumMap<TKey, TValue>`) specialized for `Enum` keys, implementing `IDictionary<TKey, TValue>` and `IReadOnlyDictionary<TKey, TValue>`.
+- Stores values directly in a dense `TValue[]` with zero hashing and tracks key presence using a compact `ulong` / `ulong[]` bitmask, so `null` and `default(TValue)` values are fully supported and distinct from absent keys.
+- Iterates in deterministic ascending enum order in `O(present keys)` with zero-allocation struct enumerators for the map, `Keys`, and `Values`.
+- Provides first-class `EnumSet<TKey>` interop via `Keys` (which implements `IReadOnlySet<TKey>`) and `ToKeySet()`.
+
+#### Usage
+
+```csharp
+var colors = new EnumMap<Bird, string?>
+{
+    [Bird.BlueJay] = "blue",
+    [Bird.Stork] = "white"
+};
+
+colors.TryAdd(Bird.Puffin, "black and white");  // true
+colors.TryAdd(Bird.SeaParrot, "ignored");       // false (alias of Puffin)
+
+if (colors.TryGetValue(Bird.Stork, out var color))
+    Console.WriteLine(color);                   // "white"
+
+colors.Remove(Bird.BlueJay, out var removed);   // true, removed == "blue"
+
+// Keys is a live IReadOnlySet<TKey> view with O(1) bitmask set comparisons
+bool hasAll = colors.Keys.IsSupersetOf(EnumSet.Of(Bird.Stork, Bird.Puffin)); // true
+
+// Snapshot the present keys into a detached, mutable EnumSet<TKey>
+EnumSet<Bird> keySet = colors.ToKeySet();
+```
