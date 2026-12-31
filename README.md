@@ -1,8 +1,21 @@
 ![logo](https://raw.githubusercontent.com/matteckert/EnumCollections/refs/heads/master/logo.png) EnumCollections
 ===============
 
+[![Build and Test](https://github.com/matteckert/EnumCollections/actions/workflows/ci.yml/badge.svg)](https://github.com/matteckert/EnumCollections/actions/workflows/ci.yml)
+[![NuGet](https://img.shields.io/nuget/v/EnumCollections.svg)](https://www.nuget.org/packages/EnumCollections)
+[![NuGet Downloads](https://img.shields.io/nuget/dt/EnumCollections.svg)](https://www.nuget.org/packages/EnumCollections)
+[![License](https://img.shields.io/github/license/matteckert/EnumCollections.svg)](https://github.com/matteckert/EnumCollections/blob/master/LICENSE)
+
 Port of Java's EnumSet collection to C#
 -----------------------------------
+
+### Installation
+
+Available on [NuGet](https://www.nuget.org/packages/EnumCollections):
+
+```bash
+dotnet add package EnumCollections
+```
 
 ### EnumSet
 
