@@ -120,7 +120,6 @@ jobs:
       # Requires a one-time Trusted Publishing policy on nuget.org for this repo & workflow,
       # and a repository variable named NUGET_USER set to your nuget.org profile username.
       - name: NuGet login (Trusted Publishing OIDC)
-        if: ${{ !inputs.dry_run }}
         id: nuget_login
         uses: NuGet/login@v1
         with:
