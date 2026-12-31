@@ -1614,4 +1614,266 @@ public class EnumSetTests
         E68,
         E69
     }
+
+    [TestFixture]
+    public class GivenEdgeCaseEnums
+    {
+        [Test]
+        public void WhenEmptyEnumSetCreated_ThenEmptyAndCountIsZero()
+        {
+            var a = EnumSet.Of<EmptyEnum>();
+            var b = new EnumSet<EmptyEnum>();
+            EnumSet<EmptyEnum> c = [];
+
+            Assert.That(a, Is.Empty);
+            Assert.That(a.Count, Is.EqualTo(0));
+            Assert.That(b, Is.Empty);
+            Assert.That(c, Is.Empty);
+        }
+
+        [Test]
+        public void WhenEmptyEnumSetOperatedOn_ThenBehavesCorrectly()
+        {
+            var a = EnumSet.Of<EmptyEnum>();
+            var b = EnumSet.Of<EmptyEnum>();
+            var invalid = (EmptyEnum)0;
+
+            Assert.That(a.Contains(invalid), Is.False);
+            Assert.That(a.Remove(invalid), Is.False);
+            Assert.That(() => a.Add(invalid), Throws.TypeOf<ArgumentOutOfRangeException>());
+
+            Assert.That(a.SetEquals(b), Is.True);
+            Assert.That(a.IsSubsetOf(b), Is.True);
+            Assert.That(a.IsSupersetOf(b), Is.True);
+            Assert.That(a.IsProperSubsetOf(b), Is.False);
+            Assert.That(a.IsProperSupersetOf(b), Is.False);
+            Assert.That(a.Overlaps(b), Is.False);
+
+            a.UnionWith(b);
+            a.IntersectWith(b);
+            a.ExceptWith(b);
+            a.SymmetricExceptWith(b);
+            a.Clear();
+            Assert.That(a, Is.Empty);
+
+            var array = Array.Empty<EmptyEnum>();
+            Assert.DoesNotThrow(() => a.CopyTo(array, 0));
+            Assert.That(a.ToList(), Is.Empty);
+        }
+
+        [Test]
+        public void WhenExact64EnumUsed_ThenAll64BitsWorkCorrectly()
+        {
+            var allValues = Enum.GetValues<Exact64Enum>();
+            Assert.That(allValues.Length, Is.EqualTo(64));
+
+            var set = EnumSet.Of(allValues);
+            Assert.That(set.Count, Is.EqualTo(64));
+            Assert.That(set.Contains(Exact64Enum.V00), Is.True);
+            Assert.That(set.Contains(Exact64Enum.V63), Is.True);
+            Assert.That(set.ToList(), Is.EquivalentTo(allValues));
+
+            var invalid = (Exact64Enum)64;
+            Assert.That(set.Contains(invalid), Is.False);
+            Assert.That(set.Remove(invalid), Is.False);
+            Assert.That(() => set.Add(invalid), Throws.TypeOf<ArgumentOutOfRangeException>());
+
+            Assert.That(set.Remove(Exact64Enum.V63), Is.True);
+            Assert.That(set.Count, Is.EqualTo(63));
+            Assert.That(set.Contains(Exact64Enum.V63), Is.False);
+        }
+
+        [Test]
+        public void WhenExact64EnumSetOperationsPerformed_ThenBit63HandledCorrectly()
+        {
+            var a = EnumSet.Of(Exact64Enum.V00, Exact64Enum.V63);
+            var b = EnumSet.Of(Exact64Enum.V63);
+
+            Assert.That(b.IsProperSubsetOf(a), Is.True);
+            Assert.That(a.IsProperSupersetOf(b), Is.True);
+            Assert.That(a.Overlaps(b), Is.True);
+
+            var union = EnumSet.Of(Exact64Enum.V00);
+            union.UnionWith(b);
+            Assert.That(union.SetEquals(a), Is.True);
+
+            var intersect = EnumSet.Of(a);
+            intersect.IntersectWith(b);
+            Assert.That(intersect.SetEquals(b), Is.True);
+
+            var except = EnumSet.Of(a);
+            except.ExceptWith(b);
+            Assert.That(except.SetEquals(EnumSet.Of(Exact64Enum.V00)), Is.True);
+
+            var symExcept = EnumSet.Of(a);
+            symExcept.SymmetricExceptWith(b);
+            Assert.That(symExcept.SetEquals(EnumSet.Of(Exact64Enum.V00)), Is.True);
+        }
+
+        [Test]
+        public void WhenEnumHasOver64DeclaredMembersWithAliasesDeduplicatingToAtMost64_ThenWorksCorrectly()
+        {
+            var declared = Enum.GetValues<AliasedOver64Enum>();
+            Assert.That(declared.Length, Is.EqualTo(70));
+
+            var full = EnumSet.Of(declared);
+            Assert.That(full.Count, Is.EqualTo(60));
+            Assert.That(full.ToList(), Has.Count.EqualTo(60));
+
+            var set = EnumSet.Of(AliasedOver64Enum.M00, AliasedOver64Enum.Alias00);
+            Assert.That(set.Count, Is.EqualTo(1));
+            Assert.That(set.Contains(AliasedOver64Enum.M00), Is.True);
+            Assert.That(set.Contains(AliasedOver64Enum.Alias00), Is.True);
+            Assert.That(set.SetEquals(EnumSet.Of(AliasedOver64Enum.Alias00)), Is.True);
+
+            Assert.That(set.Remove(AliasedOver64Enum.Alias00), Is.True);
+            Assert.That(set, Is.Empty);
+        }
+    }
+
+    public enum EmptyEnum
+    {
+    }
+
+    public enum Exact64Enum
+    {
+        V00,
+        V01,
+        V02,
+        V03,
+        V04,
+        V05,
+        V06,
+        V07,
+        V08,
+        V09,
+        V10,
+        V11,
+        V12,
+        V13,
+        V14,
+        V15,
+        V16,
+        V17,
+        V18,
+        V19,
+        V20,
+        V21,
+        V22,
+        V23,
+        V24,
+        V25,
+        V26,
+        V27,
+        V28,
+        V29,
+        V30,
+        V31,
+        V32,
+        V33,
+        V34,
+        V35,
+        V36,
+        V37,
+        V38,
+        V39,
+        V40,
+        V41,
+        V42,
+        V43,
+        V44,
+        V45,
+        V46,
+        V47,
+        V48,
+        V49,
+        V50,
+        V51,
+        V52,
+        V53,
+        V54,
+        V55,
+        V56,
+        V57,
+        V58,
+        V59,
+        V60,
+        V61,
+        V62,
+        V63
+    }
+
+    public enum AliasedOver64Enum
+    {
+        M00 = 0,
+        M01 = 1,
+        M02 = 2,
+        M03 = 3,
+        M04 = 4,
+        M05 = 5,
+        M06 = 6,
+        M07 = 7,
+        M08 = 8,
+        M09 = 9,
+        M10 = 10,
+        M11 = 11,
+        M12 = 12,
+        M13 = 13,
+        M14 = 14,
+        M15 = 15,
+        M16 = 16,
+        M17 = 17,
+        M18 = 18,
+        M19 = 19,
+        M20 = 20,
+        M21 = 21,
+        M22 = 22,
+        M23 = 23,
+        M24 = 24,
+        M25 = 25,
+        M26 = 26,
+        M27 = 27,
+        M28 = 28,
+        M29 = 29,
+        M30 = 30,
+        M31 = 31,
+        M32 = 32,
+        M33 = 33,
+        M34 = 34,
+        M35 = 35,
+        M36 = 36,
+        M37 = 37,
+        M38 = 38,
+        M39 = 39,
+        M40 = 40,
+        M41 = 41,
+        M42 = 42,
+        M43 = 43,
+        M44 = 44,
+        M45 = 45,
+        M46 = 46,
+        M47 = 47,
+        M48 = 48,
+        M49 = 49,
+        M50 = 50,
+        M51 = 51,
+        M52 = 52,
+        M53 = 53,
+        M54 = 54,
+        M55 = 55,
+        M56 = 56,
+        M57 = 57,
+        M58 = 58,
+        M59 = 59,
+        Alias00 = 0,
+        Alias01 = 1,
+        Alias02 = 2,
+        Alias03 = 3,
+        Alias04 = 4,
+        Alias05 = 5,
+        Alias06 = 6,
+        Alias07 = 7,
+        Alias08 = 8,
+        Alias09 = 9
+    }
 }
