@@ -158,12 +158,70 @@ public class EnumMetadataTests
         Max = ulong.MaxValue
     }
 
+    private enum SentinelCollisionULongEnum : ulong
+    {
+        Zero = 0UL,
+        Mid = 1_000UL,
+        MaxMinusTwo = ulong.MaxValue - 2,
+        MaxMinusOne = ulong.MaxValue - 1,
+        Max = ulong.MaxValue
+    }
+
+    private enum SignedBoundaryHashEnum : long
+    {
+        Min = long.MinValue,
+        MinusOne = -1L,
+        Zero = 0L,
+        MaxMinusOne = long.MaxValue - 1,
+        Max = long.MaxValue
+    }
+
+    private enum UnboundedSparseAliasedEnum
+    {
+        Neg = -1_000,
+        NegAlias = -1_000,
+        Zero = 0,
+        ZeroAlias = 0,
+        High = 10_000,
+        HighAlias = 10_000
+    }
+
+    private enum LinearProbeLargeSparseEnum
+    {
+        // Quadratic spacing avoids arithmetic-progression resonance with Fibonacci/multiplicative hashing,
+        // forcing the static constructor to fall back to LookupMode.LinearProbe.
+        V000 = 0 * 0 * 7, V001 = 1 * 1 * 7, V002 = 2 * 2 * 7, V003 = 3 * 3 * 7, V004 = 4 * 4 * 7,
+        V005 = 5 * 5 * 7, V006 = 6 * 6 * 7, V007 = 7 * 7 * 7, V008 = 8 * 8 * 7, V009 = 9 * 9 * 7,
+        V010 = 10 * 10 * 7, V011 = 11 * 11 * 7, V012 = 12 * 12 * 7, V013 = 13 * 13 * 7, V014 = 14 * 14 * 7,
+        V015 = 15 * 15 * 7, V016 = 16 * 16 * 7, V017 = 17 * 17 * 7, V018 = 18 * 18 * 7, V019 = 19 * 19 * 7,
+        V020 = 20 * 20 * 7, V021 = 21 * 21 * 7, V022 = 22 * 22 * 7, V023 = 23 * 23 * 7, V024 = 24 * 24 * 7,
+        V025 = 25 * 25 * 7, V026 = 26 * 26 * 7, V027 = 27 * 27 * 7, V028 = 28 * 28 * 7, V029 = 29 * 29 * 7,
+        V030 = 30 * 30 * 7, V031 = 31 * 31 * 7, V032 = 32 * 32 * 7, V033 = 33 * 33 * 7, V034 = 34 * 34 * 7,
+        V035 = 35 * 35 * 7, V036 = 36 * 36 * 7, V037 = 37 * 37 * 7, V038 = 38 * 38 * 7, V039 = 39 * 39 * 7,
+        V040 = 40 * 40 * 7, V041 = 41 * 41 * 7, V042 = 42 * 42 * 7, V043 = 43 * 43 * 7, V044 = 44 * 44 * 7,
+        V045 = 45 * 45 * 7, V046 = 46 * 46 * 7, V047 = 47 * 47 * 7, V048 = 48 * 48 * 7, V049 = 49 * 49 * 7,
+        V050 = 50 * 50 * 7, V051 = 51 * 51 * 7, V052 = 52 * 52 * 7, V053 = 53 * 53 * 7, V054 = 54 * 54 * 7,
+        V055 = 55 * 55 * 7, V056 = 56 * 56 * 7, V057 = 57 * 57 * 7, V058 = 58 * 58 * 7, V059 = 59 * 59 * 7,
+        V060 = 60 * 60 * 7, V061 = 61 * 61 * 7, V062 = 62 * 62 * 7, V063 = 63 * 63 * 7, V064 = 64 * 64 * 7,
+        V065 = 65 * 65 * 7, V066 = 66 * 66 * 7, V067 = 67 * 67 * 7, V068 = 68 * 68 * 7, V069 = 69 * 69 * 7,
+        V070 = 70 * 70 * 7, V071 = 71 * 71 * 7, V072 = 72 * 72 * 7, V073 = 73 * 73 * 7, V074 = 74 * 74 * 7,
+        V075 = 75 * 75 * 7, V076 = 76 * 76 * 7, V077 = 77 * 77 * 7, V078 = 78 * 78 * 7, V079 = 79 * 79 * 7,
+        V080 = 80 * 80 * 7, V081 = 81 * 81 * 7, V082 = 82 * 82 * 7, V083 = 83 * 83 * 7, V084 = 84 * 84 * 7,
+        V085 = 85 * 85 * 7, V086 = 86 * 86 * 7, V087 = 87 * 87 * 7, V088 = 88 * 88 * 7, V089 = 89 * 89 * 7,
+        V090 = 90 * 90 * 7, V091 = 91 * 91 * 7, V092 = 92 * 92 * 7, V093 = 93 * 93 * 7, V094 = 94 * 94 * 7,
+        V095 = 95 * 95 * 7, V096 = 96 * 96 * 7, V097 = 97 * 97 * 7, V098 = 98 * 98 * 7, V099 = 99 * 99 * 7,
+        V100 = 100 * 100 * 7, V101 = 101 * 101 * 7, V102 = 102 * 102 * 7, V103 = 103 * 103 * 7, V104 = 104 * 104 * 7,
+        V105 = 105 * 105 * 7, V106 = 106 * 106 * 7, V107 = 107 * 107 * 7, V108 = 108 * 108 * 7, V109 = 109 * 109 * 7,
+        V110 = 110 * 110 * 7, V111 = 111 * 111 * 7, V112 = 112 * 112 * 7, V113 = 113 * 113 * 7, V114 = 114 * 114 * 7,
+        V115 = 115 * 115 * 7, V116 = 116 * 116 * 7, V117 = 117 * 117 * 7, V118 = 118 * 118 * 7, V119 = 119 * 119 * 7
+    }
+
     [Test]
     public void EmptyEnum_SelectsEmptyMode_AndAllocatesNoBackingLookup()
     {
         Assert.That(EnumMetadata<EmptyEnum>.Mode, Is.EqualTo(LookupMode.Empty));
         Assert.That(EnumMetadata<EmptyEnum>.SparseTable, Is.Null);
-        Assert.That(EnumMetadata<EmptyEnum>.BitPositionMap, Is.Null);
+        Assert.That(EnumMetadata<EmptyEnum>.HashTable, Is.Null);
         Assert.That(EnumMetadata<EmptyEnum>.Values, Is.Empty);
 
         Assert.That(EnumMetadata<EmptyEnum>.TryGetBitPosition((EmptyEnum)0, out var bit), Is.False);
@@ -201,16 +259,83 @@ public class EnumMetadataTests
     }
 
     [Test]
-    public void UnboundedSparseEnums_SelectDictionaryMode_AndOnlyAllocateDictionary()
+    public void UnboundedSparseEnums_SelectPerfectHashMode_AndOnlyAllocateHashTable()
     {
-        AssertDictionary<DictionaryBoundary513Enum>();
-        AssertDictionary<DictionaryBoundary513NegativeEnum>();
-        AssertDictionary<ShortExtremeEnum>();
-        AssertDictionary<UShortExtremeEnum>();
-        AssertDictionary<IntExtremeEnum>();
-        AssertDictionary<UIntExtremeEnum>();
-        AssertDictionary<LongExtremeDictionaryEnum>();
-        AssertDictionary<ULongExtremeDictionaryEnum>();
+        AssertPerfectHash<DictionaryBoundary513Enum>();
+        AssertPerfectHash<DictionaryBoundary513NegativeEnum>();
+        AssertPerfectHash<ShortExtremeEnum>();
+        AssertPerfectHash<UShortExtremeEnum>();
+        AssertPerfectHash<IntExtremeEnum>();
+        AssertPerfectHash<UIntExtremeEnum>();
+        AssertPerfectHash<LongExtremeDictionaryEnum>();
+        AssertPerfectHash<ULongExtremeDictionaryEnum>();
+        AssertPerfectHash<SentinelCollisionULongEnum>();
+        AssertPerfectHash<SignedBoundaryHashEnum>();
+        AssertPerfectHash<UnboundedSparseAliasedEnum>();
+    }
+
+    [Test]
+    public void LargeUnboundedSparseEnum_FallsBackToLinearProbeMode_AndResolvesAllValues()
+    {
+        AssertLinearProbe<LinearProbeLargeSparseEnum>();
+        AssertAllValuesRoundTrip<LinearProbeLargeSparseEnum>();
+
+        AssertUndefined((LinearProbeLargeSparseEnum)(-1));
+        AssertUndefined((LinearProbeLargeSparseEnum)1);
+        AssertUndefined((LinearProbeLargeSparseEnum)505);
+        AssertUndefined((LinearProbeLargeSparseEnum)(119 * 119 * 7 - 1));
+        AssertUndefined((LinearProbeLargeSparseEnum)(119 * 119 * 7 + 1));
+
+        var emptySlot = EnumMetadata<LinearProbeLargeSparseEnum>.HashTable!.First(static e => e.Bit < 0);
+        AssertUndefined((LinearProbeLargeSparseEnum)unchecked((int)emptySlot.Key));
+    }
+
+    [Test]
+    public void SentinelKeySelection_SkipsOccupiedValues_AndNeverMatchesEmptySlots()
+    {
+        AssertPerfectHash<SentinelCollisionULongEnum>();
+        var uLongTable = EnumMetadata<SentinelCollisionULongEnum>.HashTable!;
+        var uLongEmptySlot = uLongTable.First(static e => e.Bit < 0);
+        Assert.That(uLongEmptySlot.Key, Is.EqualTo(ulong.MaxValue - 3));
+        AssertUndefined((SentinelCollisionULongEnum)uLongEmptySlot.Key);
+        AssertUndefined((SentinelCollisionULongEnum)1UL);
+        AssertUndefined((SentinelCollisionULongEnum)999UL);
+        AssertUndefined((SentinelCollisionULongEnum)(ulong.MaxValue - 4));
+        AssertAllValuesRoundTrip<SentinelCollisionULongEnum>();
+
+        AssertPerfectHash<SignedBoundaryHashEnum>();
+        var signedTable = EnumMetadata<SignedBoundaryHashEnum>.HashTable!;
+        var signedEmptySlot = signedTable.First(static e => e.Bit < 0);
+        Assert.That(signedEmptySlot.Key, Is.EqualTo(unchecked((ulong)(long.MaxValue - 2))));
+        AssertUndefined((SignedBoundaryHashEnum)unchecked((long)signedEmptySlot.Key));
+        AssertUndefined((SignedBoundaryHashEnum)(-2L));
+        AssertUndefined((SignedBoundaryHashEnum)1L);
+        AssertUndefined((SignedBoundaryHashEnum)(long.MinValue + 1));
+        AssertAllValuesRoundTrip<SignedBoundaryHashEnum>();
+    }
+
+    [Test]
+    public void UnboundedSparseAliasedEnum_ResolvesAliasesAndDeduplicatesValues()
+    {
+        AssertPerfectHash<UnboundedSparseAliasedEnum>();
+        Assert.That(EnumMetadata<UnboundedSparseAliasedEnum>.Values, Is.EqualTo(new[]
+        {
+            UnboundedSparseAliasedEnum.Neg,
+            UnboundedSparseAliasedEnum.Zero,
+            UnboundedSparseAliasedEnum.High
+        }));
+
+        Assert.That(EnumMetadata<UnboundedSparseAliasedEnum>.TryGetBitPosition(UnboundedSparseAliasedEnum.Neg, out var bit1), Is.True);
+        Assert.That(EnumMetadata<UnboundedSparseAliasedEnum>.TryGetBitPosition(UnboundedSparseAliasedEnum.NegAlias, out var bit2), Is.True);
+        Assert.That(bit1, Is.EqualTo(0));
+        Assert.That(bit2, Is.EqualTo(bit1));
+
+        var set = EnumSet.Of(UnboundedSparseAliasedEnum.NegAlias, UnboundedSparseAliasedEnum.HighAlias);
+        Assert.That(set.Count, Is.EqualTo(2));
+        Assert.That(set.Contains(UnboundedSparseAliasedEnum.Neg), Is.True);
+        Assert.That(set.Contains(UnboundedSparseAliasedEnum.High), Is.True);
+        Assert.That(set.Contains(UnboundedSparseAliasedEnum.Zero), Is.False);
+        AssertUndefined((UnboundedSparseAliasedEnum)500);
     }
 
     [Test]
@@ -330,7 +455,7 @@ public class EnumMetadataTests
     {
         Assert.That(EnumMetadata<T>.Mode, Is.EqualTo(LookupMode.Contiguous), typeof(T).Name);
         Assert.That(EnumMetadata<T>.SparseTable, Is.Null, typeof(T).Name);
-        Assert.That(EnumMetadata<T>.BitPositionMap, Is.Null, typeof(T).Name);
+        Assert.That(EnumMetadata<T>.HashTable, Is.Null, typeof(T).Name);
         AssertAllBitPositionsMatchValues<T>();
     }
 
@@ -339,15 +464,26 @@ public class EnumMetadataTests
         Assert.That(EnumMetadata<T>.Mode, Is.EqualTo(LookupMode.SparseTable), typeof(T).Name);
         Assert.That(EnumMetadata<T>.SparseTable, Is.Not.Null, typeof(T).Name);
         Assert.That(EnumMetadata<T>.SparseTable!.Length, Is.EqualTo(expectedTableLength), typeof(T).Name);
-        Assert.That(EnumMetadata<T>.BitPositionMap, Is.Null, typeof(T).Name);
+        Assert.That(EnumMetadata<T>.HashTable, Is.Null, typeof(T).Name);
         AssertAllBitPositionsMatchValues<T>();
     }
 
-    private static void AssertDictionary<T>() where T : struct, Enum
+    private static void AssertPerfectHash<T>() where T : struct, Enum
     {
-        Assert.That(EnumMetadata<T>.Mode, Is.EqualTo(LookupMode.Dictionary), typeof(T).Name);
+        Assert.That(EnumMetadata<T>.Mode, Is.EqualTo(LookupMode.PerfectHash), typeof(T).Name);
         Assert.That(EnumMetadata<T>.SparseTable, Is.Null, typeof(T).Name);
-        Assert.That(EnumMetadata<T>.BitPositionMap, Is.Not.Null, typeof(T).Name);
+        Assert.That(EnumMetadata<T>.HashTable, Is.Not.Null, typeof(T).Name);
+        Assert.That(EnumMetadata<T>.HashTable!.Length & (EnumMetadata<T>.HashTable!.Length - 1), Is.EqualTo(0), typeof(T).Name);
+        AssertAllBitPositionsMatchValues<T>();
+    }
+
+    private static void AssertLinearProbe<T>() where T : struct, Enum
+    {
+        Assert.That(EnumMetadata<T>.Mode, Is.EqualTo(LookupMode.LinearProbe), typeof(T).Name);
+        Assert.That(EnumMetadata<T>.SparseTable, Is.Null, typeof(T).Name);
+        Assert.That(EnumMetadata<T>.HashTable, Is.Not.Null, typeof(T).Name);
+        Assert.That(EnumMetadata<T>.HashTable!.Length & (EnumMetadata<T>.HashTable!.Length - 1), Is.EqualTo(0), typeof(T).Name);
+        Assert.That(EnumMetadata<T>.HashTable!.Length, Is.GreaterThanOrEqualTo(EnumMetadata<T>.Values.Length * 2), typeof(T).Name);
         AssertAllBitPositionsMatchValues<T>();
     }
 

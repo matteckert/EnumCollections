@@ -22,6 +22,7 @@ public class EnumMapBenchmarks<TKey> where TKey : struct, Enum
 
     private TKey _hitKey;
     private TKey _missKey;
+    private TKey _undefinedKey;
     private TKey _toggleKey;
 
     [GlobalSetup]
@@ -42,6 +43,7 @@ public class EnumMapBenchmarks<TKey> where TKey : struct, Enum
 
         _hitKey = values[0];
         _missKey = values[1];
+        _undefinedKey = (TKey)Enum.ToObject(typeof(TKey), -1);
         _toggleKey = values[1];
     }
 
@@ -74,6 +76,21 @@ public class EnumMapBenchmarks<TKey> where TKey : struct, Enum
     [BenchmarkCategory("TryGetValueMiss")]
     public int EnumMap_TryGetValueMiss() =>
         _enumMap.TryGetValue(_missKey, out var value) ? value : -1;
+
+    [Benchmark(Baseline = true)]
+    [BenchmarkCategory("TryGetValueUndefined")]
+    public int Dictionary_TryGetValueUndefined() =>
+        _dictionary.TryGetValue(_undefinedKey, out var value) ? value : -1;
+
+    [Benchmark]
+    [BenchmarkCategory("TryGetValueUndefined")]
+    public int FrozenDictionary_TryGetValueUndefined() =>
+        _frozenDictionary.TryGetValue(_undefinedKey, out var value) ? value : -1;
+
+    [Benchmark]
+    [BenchmarkCategory("TryGetValueUndefined")]
+    public int EnumMap_TryGetValueUndefined() =>
+        _enumMap.TryGetValue(_undefinedKey, out var value) ? value : -1;
 
     [Benchmark(Baseline = true)]
     [BenchmarkCategory("IndexerSet")]

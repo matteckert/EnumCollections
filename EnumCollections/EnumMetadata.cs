@@ -1,8 +1,8 @@
 using System;
-using System.Collections.Frozen;
-using System.Collections.Generic;
 using System.Linq;
+using System.Numerics;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 
 namespace EnumCollections;
 
@@ -11,17 +11,29 @@ internal enum LookupMode
     Empty,
     Contiguous,
     SparseTable,
-    Dictionary
+    PerfectHash,
+    LinearProbe
+}
+
+internal readonly struct HashEntry(ulong key, int bit)
+{
+    internal readonly ulong Key = key;
+    internal readonly int Bit = bit;
 }
 
 internal static class EnumMetadata<T> where T : struct, Enum
 {
     internal const int MaxSparseTableRange = 512;
+    private const ulong FibonacciMultiplier = 0x9E3779B97F4A7C15UL;
+    private const int MaxPerfectHashMultiplierAttempts = 128;
 
     internal static readonly TypeCode UnderlyingTypeCode = Type.GetTypeCode(typeof(T));
     private static readonly ulong MinValue;
     private static readonly ulong ValueCount;
     private static readonly ulong SparseTableLength;
+    private static readonly ulong HashMultiplier;
+    private static readonly int HashShift;
+    private static readonly int HashMask;
 
     internal static readonly T[] Values;
     internal static readonly bool IsLarge;
@@ -29,7 +41,7 @@ internal static class EnumMetadata<T> where T : struct, Enum
     internal static readonly ulong LastBucketMask;
     internal static readonly LookupMode Mode;
     internal static readonly int[]? SparseTable;
-    internal static readonly FrozenDictionary<T, int>? BitPositionMap;
+    internal static readonly HashEntry[]? HashTable;
 
     private static bool IsSigned =>
         UnderlyingTypeCode is TypeCode.SByte or TypeCode.Int16 or TypeCode.Int32 or TypeCode.Int64;
@@ -79,11 +91,28 @@ internal static class EnumMetadata<T> where T : struct, Enum
             return;
         }
 
-        var bitPositionDictionary = new Dictionary<T, int>(Values.Length);
+        var keys = new ulong[Values.Length];
         for (var i = 0; i < Values.Length; i++)
-            bitPositionDictionary.TryAdd(Values[i], i);
-        BitPositionMap = bitPositionDictionary.ToFrozenDictionary();
-        Mode = LookupMode.Dictionary;
+            keys[i] = ToUInt64(Values[i]);
+
+        var sentinelKey = FindSentinelKey(keys, unchecked(minU64 - 1));
+        var tableSize2x = (int)BitOperations.RoundUpToPowerOf2((uint)Values.Length * 2);
+
+        if (TryBuildPerfectHashTable(keys, sentinelKey, tableSize2x, out var hashTable, out var multiplier, out var shift)
+            || TryBuildPerfectHashTable(keys, sentinelKey, tableSize2x * 2, out hashTable, out multiplier, out shift))
+        {
+            HashTable = hashTable;
+            HashMultiplier = multiplier;
+            HashShift = shift;
+            Mode = LookupMode.PerfectHash;
+            return;
+        }
+
+        HashTable = BuildLinearProbeTable(keys, sentinelKey, tableSize2x, out shift);
+        HashMultiplier = FibonacciMultiplier;
+        HashShift = shift;
+        HashMask = tableSize2x - 1;
+        Mode = LookupMode.LinearProbe;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -119,11 +148,148 @@ internal static class EnumMetadata<T> where T : struct, Enum
             return false;
         }
 
-        if (Mode == LookupMode.Dictionary)
-            return BitPositionMap!.TryGetValue(value, out bitPosition);
+        if (Mode == LookupMode.PerfectHash)
+        {
+            var u = ToUInt64(value);
+            var idx = (int)(unchecked(u * HashMultiplier) >> HashShift);
+            ref var entry = ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(HashTable!), idx);
+            if (entry.Key == u && entry.Bit >= 0)
+            {
+                bitPosition = entry.Bit;
+                return true;
+            }
+
+            bitPosition = 0;
+            return false;
+        }
+
+        if (Mode == LookupMode.LinearProbe)
+            return TryGetBitPositionLinearProbe(ToUInt64(value), out bitPosition);
 
         bitPosition = 0;
         return false;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static bool TryGetBitPositionLinearProbe(ulong u, out int bitPosition)
+    {
+        var table = HashTable!;
+        ref var start = ref MemoryMarshal.GetArrayDataReference(table);
+        var mask = HashMask;
+        var idx = (int)(unchecked(u * HashMultiplier) >> HashShift);
+
+        while (true)
+        {
+            ref var entry = ref Unsafe.Add(ref start, idx);
+            if (entry.Bit < 0)
+            {
+                bitPosition = 0;
+                return false;
+            }
+
+            if (entry.Key == u)
+            {
+                bitPosition = entry.Bit;
+                return true;
+            }
+
+            idx = (idx + 1) & mask;
+        }
+    }
+
+    private static ulong FindSentinelKey(ReadOnlySpan<ulong> keys, ulong start)
+    {
+        var candidate = start;
+        while (keys.IndexOf(candidate) >= 0)
+            candidate = unchecked(candidate - 1);
+        return candidate;
+    }
+
+    private static bool TryBuildPerfectHashTable(
+        ulong[] keys,
+        ulong sentinelKey,
+        int tableSize,
+        out HashEntry[]? table,
+        out ulong multiplier,
+        out int shift)
+    {
+        shift = 64 - BitOperations.TrailingZeroCount((uint)tableSize);
+        var seen = new int[tableSize];
+        var state = FibonacciMultiplier;
+
+        for (var attempt = 0; attempt < MaxPerfectHashMultiplierAttempts; attempt++)
+        {
+            ulong candidate;
+            if (attempt == 0)
+            {
+                candidate = FibonacciMultiplier;
+            }
+            else
+            {
+                state = unchecked(state + FibonacciMultiplier);
+                var z = state;
+                z = unchecked((z ^ (z >> 30)) * 0xBF58476D1CE4E5B9UL);
+                z = unchecked((z ^ (z >> 27)) * 0x94D049BB133111EBUL);
+                candidate = (z ^ (z >> 31)) | 1UL;
+            }
+
+            var stamp = attempt + 1;
+            var collision = false;
+            for (var i = 0; i < keys.Length; i++)
+            {
+                var idx = (int)(unchecked(keys[i] * candidate) >> shift);
+                if (seen[idx] == stamp)
+                {
+                    collision = true;
+                    break;
+                }
+
+                seen[idx] = stamp;
+            }
+
+            if (!collision)
+            {
+                var result = new HashEntry[tableSize];
+                Array.Fill(result, new HashEntry(sentinelKey, -1));
+                for (var i = 0; i < keys.Length; i++)
+                {
+                    var idx = (int)(unchecked(keys[i] * candidate) >> shift);
+                    result[idx] = new HashEntry(keys[i], i);
+                }
+
+                table = result;
+                multiplier = candidate;
+                return true;
+            }
+        }
+
+        table = null;
+        multiplier = 0;
+        shift = 0;
+        return false;
+    }
+
+    private static HashEntry[] BuildLinearProbeTable(
+        ulong[] keys,
+        ulong sentinelKey,
+        int tableSize,
+        out int shift)
+    {
+        shift = 64 - BitOperations.TrailingZeroCount((uint)tableSize);
+        var mask = tableSize - 1;
+        var table = new HashEntry[tableSize];
+        Array.Fill(table, new HashEntry(sentinelKey, -1));
+
+        for (var i = 0; i < keys.Length; i++)
+        {
+            var idx = (int)(unchecked(keys[i] * FibonacciMultiplier) >> shift);
+            while (table[idx].Bit >= 0)
+                idx = (idx + 1) & mask;
+
+            table[idx] = new HashEntry(keys[i], i);
+        }
+
+        return table;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
