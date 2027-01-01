@@ -47,7 +47,7 @@ public enum BoundedSparseEnum
 }
 
 /// <summary>
-/// 16 values spanning 0..100_000: scalar ulong storage + FrozenDictionary fallback lookup.
+/// 16 values spanning 0..100_000: scalar ulong storage + hash table lookup.
 /// </summary>
 public enum UnboundedSparseEnum
 {
