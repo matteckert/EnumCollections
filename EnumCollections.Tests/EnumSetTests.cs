@@ -2746,6 +2746,183 @@ public class EnumSetTests
         }
     }
 
+    [TestFixture]
+    public class EnumeratorVersionChecks
+    {
+        private const string ExpectedMessage = "Collection was modified; enumeration operation may not execute.";
+
+        [Test]
+        public void SmallEnum_MutatingDuringForeach_ThrowsInvalidOperationException()
+        {
+            AssertMutatingDuringForeachThrows(() => EnumSet.Of(A, B), s => s.Add(C));
+            AssertMutatingDuringForeachThrows(() => EnumSet.Of(A), s => s.Add(B));
+            AssertMutatingDuringForeachThrows(() => EnumSet.Of(A, B), s => s.Remove(A));
+            AssertMutatingDuringForeachThrows(() => EnumSet.Of(A, B), s => s.Clear());
+            AssertMutatingDuringForeachThrows(() => EnumSet.Of(A), s => s.UnionWith(EnumSet.Of(B)));
+            AssertMutatingDuringForeachThrows(() => EnumSet.Of(A), s => s.UnionWith([B]));
+            AssertMutatingDuringForeachThrows(() => EnumSet.Of(A, B), s => s.IntersectWith(EnumSet.Of(A)));
+            AssertMutatingDuringForeachThrows(() => EnumSet.Of(A, B), s => s.IntersectWith([A]));
+            AssertMutatingDuringForeachThrows(() => EnumSet.Of(A, B), s => s.ExceptWith(EnumSet.Of(A)));
+            AssertMutatingDuringForeachThrows(() => EnumSet.Of(A, B), s => s.ExceptWith([A]));
+            AssertMutatingDuringForeachThrows(() => EnumSet.Of(A, B), s => s.ExceptWith(s));
+            AssertMutatingDuringForeachThrows(() => EnumSet.Of(A, B), s => s.SymmetricExceptWith(EnumSet.Of(C)));
+            AssertMutatingDuringForeachThrows(() => EnumSet.Of(A, B), s => s.SymmetricExceptWith([C]));
+            AssertMutatingDuringForeachThrows(() => EnumSet.Of(A, B), s => s.SymmetricExceptWith(s));
+        }
+
+        [Test]
+        public void LargeEnum_MutatingDuringForeach_ThrowsInvalidOperationException()
+        {
+            AssertMutatingDuringForeachThrows(() => EnumSet.Of(E00, E64), s => s.Add(E69));
+            AssertMutatingDuringForeachThrows(() => EnumSet.Of(E64), s => s.Add(E00));
+            AssertMutatingDuringForeachThrows(() => EnumSet.Of(E00, E64), s => s.Remove(E00));
+            AssertMutatingDuringForeachThrows(() => EnumSet.Of(E00, E64), s => s.Clear());
+            AssertMutatingDuringForeachThrows(() => EnumSet.Of(E00), s => s.UnionWith(EnumSet.Of(E64)));
+            AssertMutatingDuringForeachThrows(() => EnumSet.Of(E00), s => s.UnionWith([E64]));
+            AssertMutatingDuringForeachThrows(() => EnumSet.Of(E00, E64), s => s.IntersectWith(EnumSet.Of(E00)));
+            AssertMutatingDuringForeachThrows(() => EnumSet.Of(E00, E64), s => s.IntersectWith([E00]));
+            AssertMutatingDuringForeachThrows(() => EnumSet.Of(E00, E64), s => s.ExceptWith(EnumSet.Of(E00)));
+            AssertMutatingDuringForeachThrows(() => EnumSet.Of(E00, E64), s => s.ExceptWith([E00]));
+            AssertMutatingDuringForeachThrows(() => EnumSet.Of(E00, E64), s => s.ExceptWith(s));
+            AssertMutatingDuringForeachThrows(() => EnumSet.Of(E00, E64), s => s.SymmetricExceptWith(EnumSet.Of(E69)));
+            AssertMutatingDuringForeachThrows(() => EnumSet.Of(E00, E64), s => s.SymmetricExceptWith([E69]));
+            AssertMutatingDuringForeachThrows(() => EnumSet.Of(E00, E64), s => s.SymmetricExceptWith(s));
+        }
+
+        [Test]
+        public void EmptySet_MutatedBeforeMoveNext_ThrowsInvalidOperationException()
+        {
+            var small = new EnumSet<SmallEnum>();
+            var smallEnum = small.GetEnumerator();
+            small.Add(A);
+            var smallEx = Assert.Throws<InvalidOperationException>(() => smallEnum.MoveNext());
+            Assert.That(smallEx!.Message, Is.EqualTo(ExpectedMessage));
+
+            var smallClear = new EnumSet<SmallEnum>();
+            var smallClearEnum = smallClear.GetEnumerator();
+            smallClear.Clear();
+            Assert.Throws<InvalidOperationException>(() => smallClearEnum.MoveNext());
+
+            var large = new EnumSet<LargeEnum>();
+            var largeEnum = large.GetEnumerator();
+            large.Add(E64);
+            var largeEx = Assert.Throws<InvalidOperationException>(() => largeEnum.MoveNext());
+            Assert.That(largeEx!.Message, Is.EqualTo(ExpectedMessage));
+        }
+
+        [Test]
+        public void Reset_ThrowsWhenModified_AndSucceedsWhenUnmodified()
+        {
+            var small = EnumSet.Of(A, B);
+            var smallEnum = small.GetEnumerator();
+            Assert.That(smallEnum.MoveNext(), Is.True);
+            smallEnum.Reset();
+            Assert.That(smallEnum.MoveNext(), Is.True);
+            Assert.That(smallEnum.Current, Is.EqualTo(B));
+
+            small.Add(C);
+            var smallEx = Assert.Throws<InvalidOperationException>(() => smallEnum.Reset());
+            Assert.That(smallEx!.Message, Is.EqualTo(ExpectedMessage));
+
+            var large = EnumSet.Of(E00, E64);
+            var largeEnum = large.GetEnumerator();
+            Assert.That(largeEnum.MoveNext(), Is.True);
+            largeEnum.Reset();
+            Assert.That(largeEnum.MoveNext(), Is.True);
+            Assert.That(largeEnum.Current, Is.EqualTo(E00));
+
+            large.Remove(E64);
+            var largeEx = Assert.Throws<InvalidOperationException>(() => largeEnum.Reset());
+            Assert.That(largeEx!.Message, Is.EqualTo(ExpectedMessage));
+        }
+
+        [Test]
+        public void NoOpMutations_DoNotThrowDuringEnumerationOrReset()
+        {
+            AssertNoOpDuringForeachAndReset(
+                () => EnumSet.Of(A, B),
+                [B, A],
+                s =>
+                {
+                    Assert.That(s.Add(A), Is.False);
+                    Assert.That(s.Remove(C), Is.False);
+                    Assert.That(s.Remove((SmallEnum)999), Is.False);
+                    s.UnionWith(s);
+                    s.UnionWith(EnumSet.Of(A));
+                    s.UnionWith([B]);
+                    s.IntersectWith(s);
+                    s.IntersectWith(EnumSet.Of(A, B, C));
+                    s.IntersectWith([A, B, C]);
+                    s.ExceptWith(EnumSet.Of(C));
+                    s.ExceptWith([C, (SmallEnum)999]);
+                    s.SymmetricExceptWith(EnumSet.NoneOf<SmallEnum>());
+                    s.SymmetricExceptWith(Array.Empty<SmallEnum>());
+                });
+
+            AssertNoOpDuringForeachAndReset(
+                () => EnumSet.Of(E00, E64),
+                [E00, E64],
+                s =>
+                {
+                    Assert.That(s.Add(E64), Is.False);
+                    Assert.That(s.Remove(E69), Is.False);
+                    Assert.That(s.Remove((LargeEnum)(-1)), Is.False);
+                    s.UnionWith(s);
+                    s.UnionWith(EnumSet.Of(E00));
+                    s.UnionWith([E64]);
+                    s.IntersectWith(s);
+                    s.IntersectWith(EnumSet.Of(E00, E64, E69));
+                    s.IntersectWith([E00, E64, E69]);
+                    s.ExceptWith(EnumSet.Of(E69));
+                    s.ExceptWith([E69, (LargeEnum)(-1)]);
+                    s.SymmetricExceptWith(EnumSet.NoneOf<LargeEnum>());
+                    s.SymmetricExceptWith(Array.Empty<LargeEnum>());
+                });
+        }
+
+        [Test]
+        public void DefaultEnumerator_MoveNextReturnsFalse_AndResetDoesNotThrow()
+        {
+            var small = default(EnumSet<SmallEnum>.Enumerator);
+            Assert.That(small.MoveNext(), Is.False);
+            Assert.DoesNotThrow(() => small.Reset());
+
+            var large = default(EnumSet<LargeEnum>.Enumerator);
+            Assert.That(large.MoveNext(), Is.False);
+            Assert.DoesNotThrow(() => large.Reset());
+        }
+
+        private static void AssertMutatingDuringForeachThrows<T>(Func<EnumSet<T>> createSet, Action<EnumSet<T>> mutate)
+            where T : struct, Enum
+        {
+            var set = createSet();
+            var ex = Assert.Throws<InvalidOperationException>(() =>
+            {
+                foreach (var _ in set)
+                    mutate(set);
+            });
+            Assert.That(ex!.Message, Is.EqualTo(ExpectedMessage));
+        }
+
+        private static void AssertNoOpDuringForeachAndReset<T>(Func<EnumSet<T>> createSet, T[] expected, Action<EnumSet<T>> noOp)
+            where T : struct, Enum
+        {
+            var set = createSet();
+            var visited = new List<T>();
+            foreach (var item in set)
+            {
+                visited.Add(item);
+                noOp(set);
+            }
+            Assert.That(visited, Is.EqualTo(expected));
+
+            var enumerator = set.GetEnumerator();
+            Assert.That(enumerator.MoveNext(), Is.True);
+            noOp(set);
+            Assert.DoesNotThrow(() => enumerator.Reset());
+        }
+    }
+
     public enum SignedEnum
     {
         NegTwo = -2,

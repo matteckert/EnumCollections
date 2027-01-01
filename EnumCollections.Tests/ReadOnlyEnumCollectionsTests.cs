@@ -581,4 +581,151 @@ public class ReadOnlyEnumCollectionsTests
             return after - before;
         }
     }
+
+    [TestFixture]
+    public class EnumeratorVersionChecks
+    {
+        private const string ExpectedMessage = "Collection was modified; enumeration operation may not execute.";
+
+        [Test]
+        public void ReadOnlyEnumSet_UnderlyingMutationDuringForeachAndReset_ThrowsInvalidOperationException()
+        {
+            // Small enum
+            var smallSet = EnumSet.Of(A, B);
+            var smallRo = smallSet.AsReadOnly();
+
+            var smallEx = Assert.Throws<InvalidOperationException>(() =>
+            {
+                foreach (var _ in smallRo)
+                    smallSet.Add(C);
+            });
+            Assert.That(smallEx!.Message, Is.EqualTo(ExpectedMessage));
+
+            var smallEnum = smallRo.GetEnumerator();
+            Assert.That(smallEnum.MoveNext(), Is.True);
+            smallSet.Remove(C);
+            var smallResetEx = Assert.Throws<InvalidOperationException>(() => smallEnum.Reset());
+            Assert.That(smallResetEx!.Message, Is.EqualTo(ExpectedMessage));
+
+            // No-op on underlying set does not throw
+            var visitedSmall = new List<SmallEnum>();
+            foreach (var item in smallRo)
+            {
+                visitedSmall.Add(item);
+                smallSet.Add(A);
+                smallSet.Remove(C);
+            }
+            Assert.That(visitedSmall, Is.EqualTo(new[] { B, A }));
+
+            // Large enum
+            var largeSet = EnumSet.Of(E00, E64);
+            var largeRo = largeSet.AsReadOnly();
+
+            var largeEx = Assert.Throws<InvalidOperationException>(() =>
+            {
+                foreach (var _ in largeRo)
+                    largeSet.Add(E69);
+            });
+            Assert.That(largeEx!.Message, Is.EqualTo(ExpectedMessage));
+
+            var largeEnum = largeRo.GetEnumerator();
+            Assert.That(largeEnum.MoveNext(), Is.True);
+            largeSet.Remove(E69);
+            var largeResetEx = Assert.Throws<InvalidOperationException>(() => largeEnum.Reset());
+            Assert.That(largeResetEx!.Message, Is.EqualTo(ExpectedMessage));
+
+            var visitedLarge = new List<LargeEnum>();
+            foreach (var item in largeRo)
+            {
+                visitedLarge.Add(item);
+                largeSet.Add(E00);
+                largeSet.Remove(E69);
+            }
+            Assert.That(visitedLarge, Is.EqualTo(new[] { E00, E64 }));
+        }
+
+        [Test]
+        public void ReadOnlyEnumMap_UnderlyingMutationDuringForeachAndReset_ThrowsInvalidOperationException()
+        {
+            AssertReadOnlyMapVersionChecks(
+                () => new EnumMap<SmallEnum, int> { [A] = 1, [B] = 2 },
+                m => m.Add(C, 3),
+                m =>
+                {
+                    m.TryAdd(A, 99);
+                    m.Remove(C);
+                });
+
+            AssertReadOnlyMapVersionChecks(
+                () => new EnumMap<LargeEnum, int> { [E00] = 1, [E64] = 2 },
+                m => m.Add(E69, 3),
+                m =>
+                {
+                    m.TryAdd(E00, 99);
+                    m.Remove(E69);
+                });
+        }
+
+        private static void AssertReadOnlyMapVersionChecks<TKey>(
+            Func<EnumMap<TKey, int>> createMap,
+            Action<EnumMap<TKey, int>> mutate,
+            Action<EnumMap<TKey, int>> noOp)
+            where TKey : struct, Enum
+        {
+            // Map foreach
+            var map1 = createMap();
+            var ro1 = map1.AsReadOnly();
+            var ex1 = Assert.Throws<InvalidOperationException>(() =>
+            {
+                foreach (var _ in ro1)
+                    mutate(map1);
+            });
+            Assert.That(ex1!.Message, Is.EqualTo(ExpectedMessage));
+
+            // Keys foreach
+            var map2 = createMap();
+            var ro2 = map2.AsReadOnly();
+            var ex2 = Assert.Throws<InvalidOperationException>(() =>
+            {
+                foreach (var _ in ro2.Keys)
+                    mutate(map2);
+            });
+            Assert.That(ex2!.Message, Is.EqualTo(ExpectedMessage));
+
+            // Values foreach
+            var map3 = createMap();
+            var ro3 = map3.AsReadOnly();
+            var ex3 = Assert.Throws<InvalidOperationException>(() =>
+            {
+                foreach (var _ in ro3.Values)
+                    mutate(map3);
+            });
+            Assert.That(ex3!.Message, Is.EqualTo(ExpectedMessage));
+
+            // Reset on map, keys, values
+            var map4 = createMap();
+            var ro4 = map4.AsReadOnly();
+            var mapEnum = ro4.GetEnumerator();
+            var keyEnum = ro4.Keys.GetEnumerator();
+            var valEnum = ro4.Values.GetEnumerator();
+            Assert.That(mapEnum.MoveNext(), Is.True);
+            Assert.That(keyEnum.MoveNext(), Is.True);
+            Assert.That(valEnum.MoveNext(), Is.True);
+            mutate(map4);
+            Assert.That(Assert.Throws<InvalidOperationException>(() => mapEnum.Reset())!.Message, Is.EqualTo(ExpectedMessage));
+            Assert.That(Assert.Throws<InvalidOperationException>(() => keyEnum.Reset())!.Message, Is.EqualTo(ExpectedMessage));
+            Assert.That(Assert.Throws<InvalidOperationException>(() => valEnum.Reset())!.Message, Is.EqualTo(ExpectedMessage));
+
+            // No-op does not throw
+            var map5 = createMap();
+            var ro5 = map5.AsReadOnly();
+            var count = 0;
+            foreach (var _ in ro5)
+            {
+                count++;
+                noOp(map5);
+            }
+            Assert.That(count, Is.EqualTo(map5.Count));
+        }
+    }
 }

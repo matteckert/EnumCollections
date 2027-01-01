@@ -24,6 +24,7 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
     private ulong _scalar;
     private readonly ulong[]? _array;
     private readonly TValue[] _values;
+    private int _version;
     private KeyCollection? _keys;
     private ValueCollection? _valuesCollection;
 
@@ -216,6 +217,7 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
 
             SetBit(bit);
             _values[bit] = value;
+            _version++;
         }
     }
 
@@ -260,6 +262,7 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
 
         SetBit(bit);
         _values[bit] = value;
+        _version++;
     }
 
     /// <summary>
@@ -279,6 +282,7 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
 
         SetBit(bit);
         _values[bit] = value;
+        _version++;
         return true;
     }
 
@@ -360,6 +364,7 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
         ClearBit(bit);
         if (RuntimeHelpers.IsReferenceOrContainsReferences<TValue>())
             _values[bit] = default!;
+        _version++;
         return true;
     }
 
@@ -381,6 +386,7 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
         ClearBit(bit);
         if (RuntimeHelpers.IsReferenceOrContainsReferences<TValue>())
             _values[bit] = default!;
+        _version++;
         return true;
     }
 
@@ -396,6 +402,8 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
 
         if (RuntimeHelpers.IsReferenceOrContainsReferences<TValue>())
             Array.Clear(_values);
+
+        _version++;
     }
 
     /// <summary>
@@ -436,6 +444,7 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
         ClearBit(bit);
         if (RuntimeHelpers.IsReferenceOrContainsReferences<TValue>())
             _values[bit] = default!;
+        _version++;
         return true;
     }
 
@@ -488,18 +497,24 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
             _array![bit >> 6] &= ~(1UL << bit);
     }
 
+    [DoesNotReturn]
+    private static void ThrowCollectionModified() =>
+        throw new InvalidOperationException("Collection was modified; enumeration operation may not execute.");
+
     /// <summary>
     /// Enumerates the key/value pairs of an <see cref="EnumMap{TKey, TValue}"/> in ascending numerical order of the keys without heap allocations.
     /// </summary>
     public struct Enumerator : IEnumerator<KeyValuePair<TKey, TValue>>
     {
         private readonly EnumMap<TKey, TValue>? _map;
+        private readonly int _version;
         private ulong _currentMask;
         private int _bucketIndex;
 
         internal Enumerator(EnumMap<TKey, TValue> map)
         {
             _map = map;
+            _version = map._version;
             _bucketIndex = 0;
             _currentMask = map._array is { Length: > 0 } arr ? arr[0] : map._scalar;
             Current = default;
@@ -517,8 +532,15 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
         /// Advances the enumerator to the next entry in the map.
         /// </summary>
         /// <returns><see langword="true"/> if the enumerator successfully advanced to the next entry; otherwise, <see langword="false"/>.</returns>
+        /// <exception cref="InvalidOperationException">The collection was modified after the enumerator was created.</exception>
         public bool MoveNext()
         {
+            if (_map is null)
+                return false;
+
+            if (_version != _map._version)
+                ThrowCollectionModified();
+
             if (!EnumMetadata<TKey>.IsLarge)
             {
                 if (_currentMask == 0)
@@ -526,11 +548,11 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
 
                 var scalarBit = BitOperations.TrailingZeroCount(_currentMask);
                 _currentMask &= _currentMask - 1;
-                Current = new KeyValuePair<TKey, TValue>(EnumMetadata<TKey>.Values[scalarBit], _map!._values[scalarBit]);
+                Current = new KeyValuePair<TKey, TValue>(EnumMetadata<TKey>.Values[scalarBit], _map._values[scalarBit]);
                 return true;
             }
 
-            var array = _map?._array;
+            var array = _map._array;
             if (array is null)
                 return false;
 
@@ -545,21 +567,26 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
 
             var bit = (_bucketIndex << 6) + BitOperations.TrailingZeroCount(_currentMask);
             _currentMask &= _currentMask - 1;
-            Current = new KeyValuePair<TKey, TValue>(EnumMetadata<TKey>.Values[bit], _map!._values[bit]);
+            Current = new KeyValuePair<TKey, TValue>(EnumMetadata<TKey>.Values[bit], _map._values[bit]);
             return true;
         }
 
         /// <summary>
         /// Resets the enumerator to its initial position before the first entry.
         /// </summary>
+        /// <exception cref="InvalidOperationException">The collection was modified after the enumerator was created.</exception>
         public void Reset()
         {
+            if (_map is null)
+                return;
+
+            if (_version != _map._version)
+                ThrowCollectionModified();
+
             _bucketIndex = 0;
-            _currentMask = _map is null
-                ? 0
-                : _map._array is { Length: > 0 } arr
-                    ? arr[0]
-                    : _map._scalar;
+            _currentMask = _map._array is { Length: > 0 } arr
+                ? arr[0]
+                : _map._scalar;
             Current = default;
         }
 
@@ -704,12 +731,14 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
         public struct Enumerator : IEnumerator<TKey>
         {
             private readonly EnumMap<TKey, TValue>? _map;
+            private readonly int _version;
             private ulong _currentMask;
             private int _bucketIndex;
 
             internal Enumerator(EnumMap<TKey, TValue> map)
             {
                 _map = map;
+                _version = map._version;
                 _bucketIndex = 0;
                 _currentMask = map._array is { Length: > 0 } arr ? arr[0] : map._scalar;
                 Current = default;
@@ -727,8 +756,15 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
             /// Advances the enumerator to the next key in the collection.
             /// </summary>
             /// <returns><see langword="true"/> if the enumerator successfully advanced to the next key; otherwise, <see langword="false"/>.</returns>
+            /// <exception cref="InvalidOperationException">The collection was modified after the enumerator was created.</exception>
             public bool MoveNext()
             {
+                if (_map is null)
+                    return false;
+
+                if (_version != _map._version)
+                    ThrowCollectionModified();
+
                 if (!EnumMetadata<TKey>.IsLarge)
                 {
                     if (_currentMask == 0)
@@ -740,7 +776,7 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
                     return true;
                 }
 
-                var array = _map?._array;
+                var array = _map._array;
                 if (array is null)
                     return false;
 
@@ -762,14 +798,19 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
             /// <summary>
             /// Resets the enumerator to its initial position before the first key.
             /// </summary>
+            /// <exception cref="InvalidOperationException">The collection was modified after the enumerator was created.</exception>
             public void Reset()
             {
+                if (_map is null)
+                    return;
+
+                if (_version != _map._version)
+                    ThrowCollectionModified();
+
                 _bucketIndex = 0;
-                _currentMask = _map is null
-                    ? 0
-                    : _map._array is { Length: > 0 } arr
-                        ? arr[0]
-                        : _map._scalar;
+                _currentMask = _map._array is { Length: > 0 } arr
+                    ? arr[0]
+                    : _map._scalar;
                 Current = default;
             }
 
@@ -858,12 +899,14 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
         public struct Enumerator : IEnumerator<TValue>
         {
             private readonly EnumMap<TKey, TValue>? _map;
+            private readonly int _version;
             private ulong _currentMask;
             private int _bucketIndex;
 
             internal Enumerator(EnumMap<TKey, TValue> map)
             {
                 _map = map;
+                _version = map._version;
                 _bucketIndex = 0;
                 _currentMask = map._array is { Length: > 0 } arr ? arr[0] : map._scalar;
                 Current = default!;
@@ -881,8 +924,15 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
             /// Advances the enumerator to the next value in the collection.
             /// </summary>
             /// <returns><see langword="true"/> if the enumerator successfully advanced to the next value; otherwise, <see langword="false"/>.</returns>
+            /// <exception cref="InvalidOperationException">The collection was modified after the enumerator was created.</exception>
             public bool MoveNext()
             {
+                if (_map is null)
+                    return false;
+
+                if (_version != _map._version)
+                    ThrowCollectionModified();
+
                 if (!EnumMetadata<TKey>.IsLarge)
                 {
                     if (_currentMask == 0)
@@ -890,11 +940,11 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
 
                     var scalarBit = BitOperations.TrailingZeroCount(_currentMask);
                     _currentMask &= _currentMask - 1;
-                    Current = _map!._values[scalarBit];
+                    Current = _map._values[scalarBit];
                     return true;
                 }
 
-                var array = _map?._array;
+                var array = _map._array;
                 if (array is null)
                     return false;
 
@@ -909,21 +959,26 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
 
                 var bit = (_bucketIndex << 6) + BitOperations.TrailingZeroCount(_currentMask);
                 _currentMask &= _currentMask - 1;
-                Current = _map!._values[bit];
+                Current = _map._values[bit];
                 return true;
             }
 
             /// <summary>
             /// Resets the enumerator to its initial position before the first value.
             /// </summary>
+            /// <exception cref="InvalidOperationException">The collection was modified after the enumerator was created.</exception>
             public void Reset()
             {
+                if (_map is null)
+                    return;
+
+                if (_version != _map._version)
+                    ThrowCollectionModified();
+
                 _bucketIndex = 0;
-                _currentMask = _map is null
-                    ? 0
-                    : _map._array is { Length: > 0 } arr
-                        ? arr[0]
-                        : _map._scalar;
+                _currentMask = _map._array is { Length: > 0 } arr
+                    ? arr[0]
+                    : _map._scalar;
                 Current = default!;
             }
 
