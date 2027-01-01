@@ -1,0 +1,178 @@
+using System;
+using System.Collections.Frozen;
+using System.Collections.Generic;
+using System.Runtime.CompilerServices;
+using BenchmarkDotNet.Attributes;
+using BenchmarkDotNet.Configs;
+
+namespace EnumCollections.Benchmarks;
+
+[MemoryDiagnoser]
+[GroupBenchmarksBy(BenchmarkLogicalGroupRule.ByCategory)]
+[CategoriesColumn]
+[GenericTypeArguments(typeof(ContiguousSmallEnum))]
+[GenericTypeArguments(typeof(BoundedSparseEnum))]
+[GenericTypeArguments(typeof(UnboundedSparseEnum))]
+[GenericTypeArguments(typeof(ContiguousLargeEnum))]
+public class EnumMapBenchmarks<TKey> where TKey : struct, Enum
+{
+    private EnumMap<TKey, int> _enumMap = null!;
+    private Dictionary<TKey, int> _dictionary = null!;
+    private FrozenDictionary<TKey, int> _frozenDictionary = null!;
+
+    private TKey _hitKey;
+    private TKey _missKey;
+    private TKey _toggleKey;
+
+    [GlobalSetup]
+    public void Setup()
+    {
+        var values = Enum.GetValues<TKey>();
+
+        _enumMap = new EnumMap<TKey, int>();
+        _dictionary = new Dictionary<TKey, int>(values.Length);
+
+        for (var i = 0; i < values.Length; i += 2)
+        {
+            _enumMap.Add(values[i], i);
+            _dictionary.Add(values[i], i);
+        }
+
+        _frozenDictionary = _dictionary.ToFrozenDictionary();
+
+        _hitKey = values[0];
+        _missKey = values[1];
+        _toggleKey = values[1];
+    }
+
+    [Benchmark(Baseline = true)]
+    [BenchmarkCategory("TryGetValueHit")]
+    public int Dictionary_TryGetValueHit() =>
+        _dictionary.TryGetValue(_hitKey, out var value) ? value : -1;
+
+    [Benchmark]
+    [BenchmarkCategory("TryGetValueHit")]
+    public int FrozenDictionary_TryGetValueHit() =>
+        _frozenDictionary.TryGetValue(_hitKey, out var value) ? value : -1;
+
+    [Benchmark]
+    [BenchmarkCategory("TryGetValueHit")]
+    public int EnumMap_TryGetValueHit() =>
+        _enumMap.TryGetValue(_hitKey, out var value) ? value : -1;
+
+    [Benchmark(Baseline = true)]
+    [BenchmarkCategory("TryGetValueMiss")]
+    public int Dictionary_TryGetValueMiss() =>
+        _dictionary.TryGetValue(_missKey, out var value) ? value : -1;
+
+    [Benchmark]
+    [BenchmarkCategory("TryGetValueMiss")]
+    public int FrozenDictionary_TryGetValueMiss() =>
+        _frozenDictionary.TryGetValue(_missKey, out var value) ? value : -1;
+
+    [Benchmark]
+    [BenchmarkCategory("TryGetValueMiss")]
+    public int EnumMap_TryGetValueMiss() =>
+        _enumMap.TryGetValue(_missKey, out var value) ? value : -1;
+
+    [Benchmark(Baseline = true)]
+    [BenchmarkCategory("IndexerSet")]
+    public void Dictionary_IndexerSet() =>
+        _dictionary[_hitKey] = 42;
+
+    [Benchmark]
+    [BenchmarkCategory("IndexerSet")]
+    public void EnumMap_IndexerSet() =>
+        _enumMap[_hitKey] = 42;
+
+    [Benchmark(Baseline = true)]
+    [BenchmarkCategory("AddAndRemove")]
+    public bool Dictionary_AddAndRemove()
+    {
+        _dictionary.Add(_toggleKey, 42);
+        return _dictionary.Remove(_toggleKey);
+    }
+
+    [Benchmark]
+    [BenchmarkCategory("AddAndRemove")]
+    public bool EnumMap_AddAndRemove()
+    {
+        _enumMap.Add(_toggleKey, 42);
+        return _enumMap.Remove(_toggleKey);
+    }
+
+    [Benchmark(Baseline = true)]
+    [BenchmarkCategory("Foreach")]
+    public int Dictionary_Foreach()
+    {
+        var sum = 0;
+        foreach (var kvp in _dictionary)
+            sum += kvp.Value;
+
+        return sum;
+    }
+
+    [Benchmark]
+    [BenchmarkCategory("Foreach")]
+    public int FrozenDictionary_Foreach()
+    {
+        var sum = 0;
+        foreach (var kvp in _frozenDictionary)
+            sum += kvp.Value;
+
+        return sum;
+    }
+
+    [Benchmark]
+    [BenchmarkCategory("Foreach")]
+    public int EnumMap_Foreach()
+    {
+        var sum = 0;
+        foreach (var kvp in _enumMap)
+            sum += kvp.Value;
+
+        return sum;
+    }
+
+    [Benchmark(Baseline = true)]
+    [BenchmarkCategory("KeysForeach")]
+    public int Dictionary_KeysForeach()
+    {
+        var sum = 0;
+        foreach (var key in _dictionary.Keys)
+        {
+            var k = key;
+            sum += Unsafe.As<TKey, int>(ref k);
+        }
+
+        return sum;
+    }
+
+    [Benchmark]
+    [BenchmarkCategory("KeysForeach")]
+    public int FrozenDictionary_KeysForeach()
+    {
+        var sum = 0;
+        foreach (var key in _frozenDictionary.Keys)
+        {
+            var k = key;
+            sum += Unsafe.As<TKey, int>(ref k);
+        }
+
+        return sum;
+    }
+
+    [Benchmark]
+    [BenchmarkCategory("KeysForeach")]
+    public int EnumMap_KeysForeach()
+    {
+        var sum = 0;
+        foreach (var key in _enumMap.Keys)
+        {
+            var k = key;
+            sum += Unsafe.As<TKey, int>(ref k);
+        }
+
+        return sum;
+    }
+}
