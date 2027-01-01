@@ -55,7 +55,10 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
     {
         ArgumentNullException.ThrowIfNull(dictionary);
 
-        if (dictionary is EnumMap<TKey, TValue> otherMap)
+        var otherMap = dictionary as EnumMap<TKey, TValue>
+            ?? (dictionary as ReadOnlyEnumMap<TKey, TValue>)?.Inner;
+
+        if (otherMap is not null)
         {
             if (EnumMetadata<TKey>.IsLarge)
             {
@@ -95,7 +98,10 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
     {
         ArgumentNullException.ThrowIfNull(collection);
 
-        if (collection is EnumMap<TKey, TValue> otherMap)
+        var otherMap = collection as EnumMap<TKey, TValue>
+            ?? (collection as ReadOnlyEnumMap<TKey, TValue>)?.Inner;
+
+        if (otherMap is not null)
         {
             if (EnumMetadata<TKey>.IsLarge)
             {
@@ -305,6 +311,9 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
         Array.Copy(_array, copy, copy.Length);
         return new EnumSet<TKey>(copy);
     }
+
+    public ReadOnlyEnumMap<TKey, TValue> AsReadOnly() =>
+        new(this);
 
     void ICollection<KeyValuePair<TKey, TValue>>.Add(KeyValuePair<TKey, TValue> item) =>
         Add(item.Key, item.Value);

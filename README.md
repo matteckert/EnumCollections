@@ -93,3 +93,15 @@ bool hasAll = colors.Keys.IsSupersetOf(EnumSet.Of(Bird.Stork, Bird.Puffin)); // 
 // Snapshot the present keys into a detached, mutable EnumSet<TKey>
 EnumSet<Bird> keySet = colors.ToKeySet();
 ```
+
+### Read-Only Wrappers
+
+`ReadOnlyEnumSet<T>` and `ReadOnlyEnumMap<TKey, TValue>` provide live, read-only views over `EnumSet<T>` and `EnumMap<TKey, TValue>` without copying, while preserving zero-allocation struct enumeration and `O(1)` / `O(buckets)` bitmask fast paths.
+
+```csharp
+var birds = EnumSet.Of(Bird.BlueJay, Bird.Stork);
+ReadOnlyEnumSet<Bird> readOnlyBirds = birds.AsReadOnly(); // live view; reflects mutations to `birds`
+
+var colors = new EnumMap<Bird, string> { [Bird.BlueJay] = "blue" };
+ReadOnlyEnumMap<Bird, string> readOnlyColors = colors.AsReadOnly(); // live view; reflects mutations to `colors`
+```
