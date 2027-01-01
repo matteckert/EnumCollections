@@ -296,6 +296,7 @@ public class EnumSet<T> : ISet<T>, IReadOnlySet<T>, IEnumBitmask<T> where T : st
     /// </summary>
     /// <param name="item">The enum value to locate. Undefined values return <see langword="false"/>.</param>
     /// <returns><see langword="true"/> if <paramref name="item"/> is in the set; otherwise, <see langword="false"/>.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool Contains(T item)
     {
         if (!EnumMetadata<T>.TryGetBitPosition(item, out var bit))
