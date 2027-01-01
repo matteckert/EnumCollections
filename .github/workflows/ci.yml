@@ -42,6 +42,11 @@ jobs:
           --collect:"XPlat Code Coverage"
           --results-directory ./TestResults
 
+      - name: Publish and run NativeAOT smoke test
+        run: |
+          dotnet publish EnumCollections.AotSmokeTest -c Release -p:PublishAot=true -warnaserror -o ./publish/aot-smoke-test
+          ./publish/aot-smoke-test/EnumCollections.AotSmokeTest
+
       - name: Generate coverage report
         uses: danielpalme/ReportGenerator-GitHub-Action@5.6.4
         with:
