@@ -722,7 +722,7 @@ public readonly struct SmallEnumSet<T> : IReadOnlySet<T>, IEquatable<SmallEnumSe
         GetEnumerator();
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static void ThrowIfTooLarge()
+    internal static void ThrowIfTooLarge()
     {
         if (EnumMetadata<T>.IsLarge)
             ThrowTooLarge();

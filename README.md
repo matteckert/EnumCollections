@@ -126,6 +126,44 @@ SmallEnumSet<Bird> frozen = builder.ToSmallEnumSet();
 EnumSet<Bird> mutableCopy = frozen.ToEnumSet();
 ```
 
+#### System.Text.Json Serialization
+
+`SmallEnumSet<T>` is an immutable `readonly struct` and intentionally does not carry a reflection-based `JsonConverterFactory` attribute, keeping it strictly NativeAOT-compatible. Use `SmallEnumSetJsonConverter<T>` to serialize and deserialize `SmallEnumSet<T>` as a JSON array of `T` (honoring any configured enum converter such as `JsonStringEnumConverter` / `JsonStringEnumConverter<T>` and validating defined enum members):
+
+```csharp
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using EnumCollections;
+
+// Register on JsonSerializerOptions (numeric or string enum format)
+var options = new JsonSerializerOptions
+{
+    Converters =
+    {
+        new JsonStringEnumConverter<Bird>(),
+        new SmallEnumSetJsonConverter<Bird>()
+    }
+};
+
+SmallEnumSet<Bird> birds = [Bird.BlueJay, Bird.Puffin];
+string json = JsonSerializer.Serialize(birds, options);                   // ["BlueJay","Puffin"]
+var restored = JsonSerializer.Deserialize<SmallEnumSet<Bird>>(json, options);
+
+// Or attach to a DTO property and use a source-generated JsonSerializerContext for NativeAOT
+public sealed class Flock
+{
+    [JsonConverter(typeof(SmallEnumSetJsonConverter<Bird>))]
+    public SmallEnumSet<Bird> Birds { get; set; }
+}
+
+[JsonSourceGenerationOptions(
+    UseStringEnumConverter = true,
+    Converters = [typeof(SmallEnumSetJsonConverter<Bird>)])]
+[JsonSerializable(typeof(Flock))]
+[JsonSerializable(typeof(Bird))]
+internal partial class FlockJsonContext : JsonSerializerContext;
+```
+
 ### Read-Only Wrappers
 
 `ReadOnlyEnumSet<T>` and `ReadOnlyEnumMap<TKey, TValue>` provide live, read-only views over `EnumSet<T>` and `EnumMap<TKey, TValue>` without copying, while preserving zero-allocation struct enumeration and `O(1)` / `O(buckets)` bitmask fast paths.
