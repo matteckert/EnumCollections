@@ -198,6 +198,15 @@ public class EnumSet<T> : ISet<T>, IReadOnlySet<T>, IEnumBitmask<T> where T : st
     }
 
     /// <summary>
+    /// Gets a value indicating whether the set contains no elements.
+    /// </summary>
+    /// <remarks>
+    /// Executes in O(1) time for enums with at most 64 distinct values, or short-circuits on the first non-empty bucket for larger enums.
+    /// </remarks>
+    public bool IsEmpty =>
+        IsBitmaskEmpty(_scalar, _array);
+
+    /// <summary>
     /// Adds the specified enum value to the set.
     /// </summary>
     /// <param name="item">The enum value to add.</param>

@@ -40,6 +40,12 @@ public sealed class ReadOnlyEnumSet<T> : IReadOnlySet<T>, ISet<T>, IEnumBitmask<
         _set.Count;
 
     /// <summary>
+    /// Gets a value indicating whether the set contains no elements.
+    /// </summary>
+    public bool IsEmpty =>
+        _set.IsEmpty;
+
+    /// <summary>
     /// Determines whether the set contains the specified enum value.
     /// </summary>
     /// <param name="item">The enum value to locate. Undefined values return <see langword="false"/>.</param>

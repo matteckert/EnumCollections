@@ -39,6 +39,12 @@ public sealed class ReadOnlyEnumMap<TKey, TValue> : IReadOnlyDictionary<TKey, TV
         _map.Count;
 
     /// <summary>
+    /// Gets a value indicating whether the map contains no key/value pairs.
+    /// </summary>
+    public bool IsEmpty =>
+        _map.IsEmpty;
+
+    /// <summary>
     /// Gets the value associated with the specified enum key.
     /// </summary>
     /// <param name="key">The enum key whose value to retrieve.</param>

@@ -1002,6 +1002,75 @@ public class EnumMapTests
     }
 
     [TestFixture]
+    public class IsEmptyProperty
+    {
+        [Test]
+        public void SmallEnum_EmptyPopulatedRemovedAndCleared()
+        {
+            var map = new EnumMap<SmallEnum, string?>();
+            Assert.That(map.IsEmpty, Is.True);
+
+            map.Add(A, null);
+            Assert.That(map.IsEmpty, Is.False);
+
+            map[B] = "b";
+            Assert.That(map.IsEmpty, Is.False);
+
+            map.Remove(A);
+            Assert.That(map.IsEmpty, Is.False);
+
+            map.Remove(B);
+            Assert.That(map.IsEmpty, Is.True);
+
+            map.TryAdd(C, "c");
+            Assert.That(map.IsEmpty, Is.False);
+
+            map.Clear();
+            Assert.That(map.IsEmpty, Is.True);
+        }
+
+        [Test]
+        public void LargeEnum_EmptyFirstBucketLaterBucketRemovedAndCleared()
+        {
+            var map = new EnumMap<LargeEnum, int>();
+            Assert.That(map.IsEmpty, Is.True);
+
+            // First bucket only (short-circuit path)
+            map.Add(E00, 0);
+            Assert.That(map.IsEmpty, Is.False);
+
+            map.Remove(E00);
+            Assert.That(map.IsEmpty, Is.True);
+
+            // Later bucket only (must scan past zero first bucket)
+            map.Add(E69, 69);
+            Assert.That(map.IsEmpty, Is.False);
+
+            map[E00] = 0;
+            Assert.That(map.IsEmpty, Is.False);
+
+            map.Remove(E00);
+            Assert.That(map.IsEmpty, Is.False);
+
+            map.Remove(E69);
+            Assert.That(map.IsEmpty, Is.True);
+
+            map.Add(E64, 64);
+            Assert.That(map.IsEmpty, Is.False);
+
+            map.Clear();
+            Assert.That(map.IsEmpty, Is.True);
+        }
+
+        [Test]
+        public void EmptyEnum_IsAlwaysEmpty()
+        {
+            var map = new EnumMap<EmptyEnum, int>();
+            Assert.That(map.IsEmpty, Is.True);
+        }
+    }
+
+    [TestFixture]
     public class EnumeratorVersionChecks
     {
         private const string ExpectedMessage = "Collection was modified; enumeration operation may not execute.";

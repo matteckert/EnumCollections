@@ -54,6 +54,7 @@ public class ReadOnlyEnumCollectionsTests
 
             set.Clear();
             Assert.That(ro.Count, Is.EqualTo(0));
+            Assert.That(ro.IsEmpty, Is.True);
             Assert.That(ro.ToList(), Is.Empty);
         }
 
@@ -84,7 +85,45 @@ public class ReadOnlyEnumCollectionsTests
 
             set.Clear();
             Assert.That(ro.Count, Is.EqualTo(0));
+            Assert.That(ro.IsEmpty, Is.True);
             Assert.That(ro.ToList(), Is.Empty);
+        }
+
+        [Test]
+        public void IsEmpty_ReflectsLiveState_SmallLargeAndEmptyEnum()
+        {
+            var small = new EnumSet<SmallEnum>();
+            var smallRo = small.AsReadOnly();
+            Assert.That(smallRo.IsEmpty, Is.True);
+
+            small.Add(A);
+            Assert.That(smallRo.IsEmpty, Is.False);
+
+            small.Remove(A);
+            Assert.That(smallRo.IsEmpty, Is.True);
+
+            small.Add(B);
+            Assert.That(smallRo.IsEmpty, Is.False);
+            small.Clear();
+            Assert.That(smallRo.IsEmpty, Is.True);
+
+            var large = new EnumSet<LargeEnum>();
+            var largeRo = large.AsReadOnly();
+            Assert.That(largeRo.IsEmpty, Is.True);
+
+            large.Add(E69);
+            Assert.That(largeRo.IsEmpty, Is.False);
+
+            large.Remove(E69);
+            Assert.That(largeRo.IsEmpty, Is.True);
+
+            large.Add(E00);
+            Assert.That(largeRo.IsEmpty, Is.False);
+            large.Clear();
+            Assert.That(largeRo.IsEmpty, Is.True);
+
+            var emptyRo = new EnumSet<EmptyEnum>().AsReadOnly();
+            Assert.That(emptyRo.IsEmpty, Is.True);
         }
 
         [Test]
@@ -418,6 +457,44 @@ public class ReadOnlyEnumCollectionsTests
 
             map.Clear();
             Assert.That(ro.Count, Is.EqualTo(0));
+            Assert.That(ro.IsEmpty, Is.True);
+        }
+
+        [Test]
+        public void IsEmpty_ReflectsLiveState_SmallLargeAndEmptyEnum()
+        {
+            var small = new EnumMap<SmallEnum, int>();
+            var smallRo = small.AsReadOnly();
+            Assert.That(smallRo.IsEmpty, Is.True);
+
+            small.Add(A, 1);
+            Assert.That(smallRo.IsEmpty, Is.False);
+
+            small.Remove(A);
+            Assert.That(smallRo.IsEmpty, Is.True);
+
+            small[B] = 2;
+            Assert.That(smallRo.IsEmpty, Is.False);
+            small.Clear();
+            Assert.That(smallRo.IsEmpty, Is.True);
+
+            var large = new EnumMap<LargeEnum, int>();
+            var largeRo = large.AsReadOnly();
+            Assert.That(largeRo.IsEmpty, Is.True);
+
+            large.Add(E69, 69);
+            Assert.That(largeRo.IsEmpty, Is.False);
+
+            large.Remove(E69);
+            Assert.That(largeRo.IsEmpty, Is.True);
+
+            large[E00] = 0;
+            Assert.That(largeRo.IsEmpty, Is.False);
+            large.Clear();
+            Assert.That(largeRo.IsEmpty, Is.True);
+
+            var emptyRo = new EnumMap<EmptyEnum, int>().AsReadOnly();
+            Assert.That(emptyRo.IsEmpty, Is.True);
         }
 
         [Test]
