@@ -20,6 +20,8 @@ internal static class EnumMetadata<T> where T : struct, Enum
 
     internal static readonly TypeCode UnderlyingTypeCode = Type.GetTypeCode(typeof(T));
     private static readonly ulong MinValue;
+    private static readonly ulong ValueCount;
+    private static readonly ulong SparseTableLength;
 
     internal static readonly T[] Values;
     internal static readonly bool IsLarge;
@@ -39,6 +41,7 @@ internal static class EnumMetadata<T> where T : struct, Enum
             ? distinct.OrderBy(static v => unchecked((long)ToUInt64(v))).ToArray()
             : distinct.OrderBy(static v => ToUInt64(v)).ToArray();
 
+        ValueCount = (ulong)Values.Length;
         IsLarge = Values.Length > 64;
         BucketCount = (Values.Length + 63) >> 6;
 
@@ -71,6 +74,7 @@ internal static class EnumMetadata<T> where T : struct, Enum
             for (var i = 0; i < Values.Length; i++)
                 table[(int)unchecked(ToUInt64(Values[i]) - minU64)] = i;
             SparseTable = table;
+            SparseTableLength = (ulong)table.Length;
             Mode = LookupMode.SparseTable;
             return;
         }
@@ -88,7 +92,7 @@ internal static class EnumMetadata<T> where T : struct, Enum
         if (Mode == LookupMode.Contiguous)
         {
             var offset = unchecked(ToUInt64(value) - MinValue);
-            if (offset < (ulong)Values.Length)
+            if (offset < ValueCount)
             {
                 bitPosition = (int)offset;
                 return true;
@@ -101,9 +105,9 @@ internal static class EnumMetadata<T> where T : struct, Enum
         if (Mode == LookupMode.SparseTable)
         {
             var offset = unchecked(ToUInt64(value) - MinValue);
-            if (offset < (ulong)SparseTable!.Length)
+            if (offset < SparseTableLength)
             {
-                var bit = SparseTable[(int)offset];
+                var bit = SparseTable![(int)offset];
                 if (bit >= 0)
                 {
                     bitPosition = bit;
