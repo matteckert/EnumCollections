@@ -17,7 +17,10 @@ public class AotCompatibilityTests
         Assert.That(metadata, Does.ContainKey("IsTrimmable"));
         Assert.That(metadata["IsTrimmable"], Is.EqualTo("True"));
 
+#if NET10_0_OR_GREATER
+        // The .NET SDK emits the IsAotCompatible assembly metadata attribute starting with net10.0.
         Assert.That(metadata, Does.ContainKey("IsAotCompatible"));
         Assert.That(metadata["IsAotCompatible"], Is.EqualTo("True"));
+#endif
     }
 }
