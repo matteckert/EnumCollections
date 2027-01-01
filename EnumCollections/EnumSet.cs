@@ -346,6 +346,9 @@ public class EnumSet<T> : ISet<T>, IReadOnlySet<T>, IEnumBitmask<T> where T : st
     public bool IsProperSupersetOf(IEnumerable<T> other) =>
         BitmaskIsProperSupersetOf(_scalar, _array, other);
 
+    public ReadOnlyEnumSet<T> AsReadOnly() =>
+        new(this);
+
     public Enumerator GetEnumerator() =>
         new(this);
 
