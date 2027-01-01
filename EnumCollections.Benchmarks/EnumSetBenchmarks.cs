@@ -16,6 +16,7 @@ namespace EnumCollections.Benchmarks;
 public class EnumSetBenchmarks<T> where T : struct, Enum
 {
     private EnumSet<T> _enumSet = null!;
+    private ReadOnlyEnumSet<T> _readOnlyEnumSet = null!;
     private HashSet<T> _hashSet = null!;
 
     private EnumSet<T> _otherEnumSet = null!;
@@ -68,6 +69,7 @@ public class EnumSetBenchmarks<T> where T : struct, Enum
 
         _intersectEnumSet = new EnumSet<T>(_enumSet);
         _intersectHashSet = new HashSet<T>(_hashSet);
+        _readOnlyEnumSet = _enumSet.AsReadOnly();
 
         _hitValue = values[0];
         _missValue = values[1];
@@ -84,6 +86,11 @@ public class EnumSetBenchmarks<T> where T : struct, Enum
     [BenchmarkCategory("ContainsHit")]
     public bool EnumSet_ContainsHit() =>
         _enumSet.Contains(_hitValue);
+
+    [Benchmark]
+    [BenchmarkCategory("ContainsHit")]
+    public bool ReadOnlyEnumSet_ContainsHit() =>
+        _readOnlyEnumSet.Contains(_hitValue);
 
     [Benchmark(Baseline = true)]
     [BenchmarkCategory("ContainsMiss")]

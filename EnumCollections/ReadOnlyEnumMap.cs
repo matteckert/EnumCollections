@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
 
 namespace EnumCollections;
 
@@ -53,8 +54,11 @@ public sealed class ReadOnlyEnumMap<TKey, TValue> : IReadOnlyDictionary<TKey, TV
     /// <param name="key">The enum key whose value to retrieve.</param>
     /// <returns>The value associated with <paramref name="key"/>.</returns>
     /// <exception cref="KeyNotFoundException"><paramref name="key"/> is not present in the map.</exception>
-    public TValue this[TKey key] =>
-        _map[key];
+    public TValue this[TKey key]
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get => _map[key];
+    }
 
     /// <summary>
     /// Gets a read-only collection containing the keys in the map.
@@ -73,6 +77,7 @@ public sealed class ReadOnlyEnumMap<TKey, TValue> : IReadOnlyDictionary<TKey, TV
     /// </summary>
     /// <param name="key">The enum key to locate. Undefined values return <see langword="false"/>.</param>
     /// <returns><see langword="true"/> if the map contains an entry with <paramref name="key"/>; otherwise, <see langword="false"/>.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool ContainsKey(TKey key) =>
         _map.ContainsKey(key);
 
@@ -90,6 +95,7 @@ public sealed class ReadOnlyEnumMap<TKey, TValue> : IReadOnlyDictionary<TKey, TV
     /// <param name="key">The enum key whose value to retrieve.</param>
     /// <param name="value">When this method returns, contains the value associated with <paramref name="key"/> if found; otherwise, the default value for <typeparamref name="TValue"/>.</param>
     /// <returns><see langword="true"/> if <paramref name="key"/> was found; otherwise, <see langword="false"/>.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool TryGetValue(TKey key, [MaybeNullWhen(false)] out TValue value) =>
         _map.TryGetValue(key, out value);
 

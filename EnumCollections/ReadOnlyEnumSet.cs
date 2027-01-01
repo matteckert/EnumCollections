@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 
 namespace EnumCollections;
 
@@ -53,6 +54,7 @@ public sealed class ReadOnlyEnumSet<T> : IReadOnlySet<T>, ISet<T>, IEnumBitmask<
     /// </summary>
     /// <param name="item">The enum value to locate. Undefined values return <see langword="false"/>.</param>
     /// <returns><see langword="true"/> if <paramref name="item"/> is present in the set; otherwise, <see langword="false"/>.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool Contains(T item) =>
         _set.Contains(item);
 

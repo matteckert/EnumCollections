@@ -17,6 +17,7 @@ namespace EnumCollections.Benchmarks;
 public class EnumMapBenchmarks<TKey> where TKey : struct, Enum
 {
     private EnumMap<TKey, int> _enumMap = null!;
+    private ReadOnlyEnumMap<TKey, int> _readOnlyEnumMap = null!;
     private Dictionary<TKey, int> _dictionary = null!;
     private FrozenDictionary<TKey, int> _frozenDictionary = null!;
 
@@ -24,6 +25,7 @@ public class EnumMapBenchmarks<TKey> where TKey : struct, Enum
     private TKey _missKey;
     private TKey _undefinedKey;
     private TKey _toggleKey;
+    private TKey[] _shuffledKeys = null!;
 
     [GlobalSetup]
     public void Setup()
@@ -40,11 +42,15 @@ public class EnumMapBenchmarks<TKey> where TKey : struct, Enum
         }
 
         _frozenDictionary = _dictionary.ToFrozenDictionary();
+        _readOnlyEnumMap = _enumMap.AsReadOnly();
 
         _hitKey = values[0];
         _missKey = values[1];
         _undefinedKey = (TKey)Enum.ToObject(typeof(TKey), -1);
         _toggleKey = values[1];
+
+        _shuffledKeys = (TKey[])values.Clone();
+        new Random(42).Shuffle(_shuffledKeys);
     }
 
     [Benchmark(Baseline = true)]
@@ -61,6 +67,11 @@ public class EnumMapBenchmarks<TKey> where TKey : struct, Enum
     [BenchmarkCategory("TryGetValueHit")]
     public int EnumMap_TryGetValueHit() =>
         _enumMap.TryGetValue(_hitKey, out var value) ? value : -1;
+
+    [Benchmark]
+    [BenchmarkCategory("TryGetValueHit")]
+    public int ReadOnlyEnumMap_TryGetValueHit() =>
+        _readOnlyEnumMap.TryGetValue(_hitKey, out var value) ? value : -1;
 
     [Benchmark(Baseline = true)]
     [BenchmarkCategory("TryGetValueMiss")]
@@ -91,6 +102,54 @@ public class EnumMapBenchmarks<TKey> where TKey : struct, Enum
     [BenchmarkCategory("TryGetValueUndefined")]
     public int EnumMap_TryGetValueUndefined() =>
         _enumMap.TryGetValue(_undefinedKey, out var value) ? value : -1;
+
+    [Benchmark(Baseline = true)]
+    [BenchmarkCategory("TryGetValueBatch")]
+    public int Dictionary_TryGetValueBatch()
+    {
+        var sum = 0;
+        foreach (var key in _shuffledKeys)
+            if (_dictionary.TryGetValue(key, out var value))
+                sum += value;
+
+        return sum;
+    }
+
+    [Benchmark]
+    [BenchmarkCategory("TryGetValueBatch")]
+    public int FrozenDictionary_TryGetValueBatch()
+    {
+        var sum = 0;
+        foreach (var key in _shuffledKeys)
+            if (_frozenDictionary.TryGetValue(key, out var value))
+                sum += value;
+
+        return sum;
+    }
+
+    [Benchmark]
+    [BenchmarkCategory("TryGetValueBatch")]
+    public int EnumMap_TryGetValueBatch()
+    {
+        var sum = 0;
+        foreach (var key in _shuffledKeys)
+            if (_enumMap.TryGetValue(key, out var value))
+                sum += value;
+
+        return sum;
+    }
+
+    [Benchmark]
+    [BenchmarkCategory("TryGetValueBatch")]
+    public int ReadOnlyEnumMap_TryGetValueBatch()
+    {
+        var sum = 0;
+        foreach (var key in _shuffledKeys)
+            if (_readOnlyEnumMap.TryGetValue(key, out var value))
+                sum += value;
+
+        return sum;
+    }
 
     [Benchmark(Baseline = true)]
     [BenchmarkCategory("IndexerSet")]

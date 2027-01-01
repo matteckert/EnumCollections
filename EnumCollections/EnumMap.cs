@@ -226,10 +226,11 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
     /// <exception cref="ArgumentOutOfRangeException">On set, <paramref name="key"/> is not a defined member of <typeparamref name="TKey"/>.</exception>
     public TValue this[TKey key]
     {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         get
         {
             if (!EnumMetadata<TKey>.TryGetBitPosition(key, out var bit) || !IsBitSet(bit))
-                throw new KeyNotFoundException($"The given key '{key}' was not present in the map.");
+                ThrowKeyNotFound(key);
 
             return _values[bit];
         }
@@ -314,6 +315,7 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
     /// </summary>
     /// <param name="key">The enum key to locate. Undefined values return <see langword="false"/>.</param>
     /// <returns><see langword="true"/> if the map contains an entry with <paramref name="key"/>; otherwise, <see langword="false"/>.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool ContainsKey(TKey key) =>
         EnumMetadata<TKey>.TryGetBitPosition(key, out var bit) && IsBitSet(bit);
 
@@ -362,6 +364,7 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
     /// <param name="key">The enum key whose value to retrieve. Undefined values return <see langword="false"/>.</param>
     /// <param name="value">When this method returns, contains the value associated with <paramref name="key"/> if found; otherwise, the default value for <typeparamref name="TValue"/>.</param>
     /// <returns><see langword="true"/> if <paramref name="key"/> was found; otherwise, <see langword="false"/>.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool TryGetValue(TKey key, [MaybeNullWhen(false)] out TValue value)
     {
         if (!EnumMetadata<TKey>.TryGetBitPosition(key, out var bit) || !IsBitSet(bit))
@@ -527,6 +530,11 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
         else
             _array![bit >> 6] &= ~(1UL << bit);
     }
+
+    [DoesNotReturn]
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void ThrowKeyNotFound(TKey key) =>
+        throw new KeyNotFoundException($"The given key '{key}' was not present in the map.");
 
     [DoesNotReturn]
     private static void ThrowCollectionModified() =>
