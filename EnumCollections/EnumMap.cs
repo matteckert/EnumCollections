@@ -7,6 +7,17 @@ using System.Runtime.CompilerServices;
 
 namespace EnumCollections;
 
+/// <summary>
+/// Represents a mutable, array- and bitmask-backed dictionary keyed by enum values.
+/// </summary>
+/// <typeparam name="TKey">The enum type of keys in the map.</typeparam>
+/// <typeparam name="TValue">The type of values in the map.</typeparam>
+/// <remarks>
+/// Key presence is tracked via a compact bitmask (a single 64-bit integer for enums with at most 64 distinct values)
+/// and values are stored in a dense array indexed by enum ordinal for O(1) lookups without hashing.
+/// Enum aliases sharing the same underlying numeric value are treated as equivalent keys.
+/// Enumeration yields entries in ascending numerical order of the keys' underlying values.
+/// </remarks>
 public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDictionary<TKey, TValue>
     where TKey : struct, Enum
 {
@@ -16,6 +27,9 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
     private KeyCollection? _keys;
     private ValueCollection? _valuesCollection;
 
+    /// <summary>
+    /// Initializes a new empty <see cref="EnumMap{TKey, TValue}"/>.
+    /// </summary>
     public EnumMap()
     {
         if (EnumMetadata<TKey>.IsLarge)
@@ -26,6 +40,11 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
             : new TValue[EnumMetadata<TKey>.Values.Length];
     }
 
+    /// <summary>
+    /// Initializes a new <see cref="EnumMap{TKey, TValue}"/> containing a shallow copy of the entries in <paramref name="other"/>.
+    /// </summary>
+    /// <param name="other">The enum map to copy entries from.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="other"/> is <see langword="null"/>.</exception>
     public EnumMap(EnumMap<TKey, TValue> other)
     {
         ArgumentNullException.ThrowIfNull(other);
@@ -51,6 +70,13 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
         }
     }
 
+    /// <summary>
+    /// Initializes a new <see cref="EnumMap{TKey, TValue}"/> populated with entries from the specified dictionary.
+    /// </summary>
+    /// <param name="dictionary">The dictionary whose entries are copied into the new map.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="dictionary"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A key in <paramref name="dictionary"/> is not a defined member of <typeparamref name="TKey"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="dictionary"/> contains duplicate keys (including enum aliases with the same numeric value).</exception>
     public EnumMap(IDictionary<TKey, TValue> dictionary)
     {
         ArgumentNullException.ThrowIfNull(dictionary);
@@ -94,6 +120,13 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
             Add(kvp.Key, kvp.Value);
     }
 
+    /// <summary>
+    /// Initializes a new <see cref="EnumMap{TKey, TValue}"/> populated with entries from the specified sequence.
+    /// </summary>
+    /// <param name="collection">The sequence of key/value pairs to copy into the new map.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="collection"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A key in <paramref name="collection"/> is not a defined member of <typeparamref name="TKey"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="collection"/> contains duplicate keys (including enum aliases with the same numeric value).</exception>
     public EnumMap(IEnumerable<KeyValuePair<TKey, TValue>> collection)
     {
         ArgumentNullException.ThrowIfNull(collection);
@@ -137,6 +170,9 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
             Add(kvp.Key, kvp.Value);
     }
 
+    /// <summary>
+    /// Gets the number of key/value pairs in the map.
+    /// </summary>
     public int Count
     {
         get
@@ -151,9 +187,19 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
         }
     }
 
+    /// <summary>
+    /// Gets a value indicating whether the map is read-only. Always returns <see langword="false"/>.
+    /// </summary>
     public bool IsReadOnly =>
         false;
 
+    /// <summary>
+    /// Gets or sets the value associated with the specified enum key.
+    /// </summary>
+    /// <param name="key">The enum key of the value to get or set.</param>
+    /// <returns>The value associated with <paramref name="key"/>.</returns>
+    /// <exception cref="KeyNotFoundException">On get, <paramref name="key"/> is not present in the map.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">On set, <paramref name="key"/> is not a defined member of <typeparamref name="TKey"/>.</exception>
     public TValue this[TKey key]
     {
         get
@@ -173,9 +219,15 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
         }
     }
 
+    /// <summary>
+    /// Gets a read-only live collection containing the keys in the map.
+    /// </summary>
     public KeyCollection Keys =>
         _keys ??= new KeyCollection(this);
 
+    /// <summary>
+    /// Gets a read-only live collection containing the values in the map.
+    /// </summary>
     public ValueCollection Values =>
         _valuesCollection ??= new ValueCollection(this);
 
@@ -191,6 +243,13 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
     IEnumerable<TValue> IReadOnlyDictionary<TKey, TValue>.Values =>
         Values;
 
+    /// <summary>
+    /// Adds the specified key and value to the map.
+    /// </summary>
+    /// <param name="key">The enum key to add.</param>
+    /// <param name="value">The value to associate with <paramref name="key"/>.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="key"/> is not a defined member of <typeparamref name="TKey"/>.</exception>
+    /// <exception cref="ArgumentException">An entry with <paramref name="key"/> already exists in the map.</exception>
     public void Add(TKey key, TValue value)
     {
         if (!EnumMetadata<TKey>.TryGetBitPosition(key, out var bit))
@@ -203,6 +262,13 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
         _values[bit] = value;
     }
 
+    /// <summary>
+    /// Attempts to add the specified key and value to the map.
+    /// </summary>
+    /// <param name="key">The enum key to add.</param>
+    /// <param name="value">The value to associate with <paramref name="key"/>.</param>
+    /// <returns><see langword="true"/> if the key/value pair was added; <see langword="false"/> if <paramref name="key"/> is already present.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="key"/> is not a defined member of <typeparamref name="TKey"/>.</exception>
     public bool TryAdd(TKey key, TValue value)
     {
         if (!EnumMetadata<TKey>.TryGetBitPosition(key, out var bit))
@@ -216,9 +282,19 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
         return true;
     }
 
+    /// <summary>
+    /// Determines whether the map contains the specified enum key.
+    /// </summary>
+    /// <param name="key">The enum key to locate. Undefined values return <see langword="false"/>.</param>
+    /// <returns><see langword="true"/> if the map contains an entry with <paramref name="key"/>; otherwise, <see langword="false"/>.</returns>
     public bool ContainsKey(TKey key) =>
         EnumMetadata<TKey>.TryGetBitPosition(key, out var bit) && IsBitSet(bit);
 
+    /// <summary>
+    /// Determines whether the map contains a specific value using <see cref="EqualityComparer{T}.Default"/>.
+    /// </summary>
+    /// <param name="value">The value to locate.</param>
+    /// <returns><see langword="true"/> if an entry with <paramref name="value"/> is found; otherwise, <see langword="false"/>.</returns>
     public bool ContainsValue(TValue value)
     {
         var comparer = EqualityComparer<TValue>.Default;
@@ -253,6 +329,12 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
         return false;
     }
 
+    /// <summary>
+    /// Gets the value associated with the specified enum key.
+    /// </summary>
+    /// <param name="key">The enum key whose value to retrieve. Undefined values return <see langword="false"/>.</param>
+    /// <param name="value">When this method returns, contains the value associated with <paramref name="key"/> if found; otherwise, the default value for <typeparamref name="TValue"/>.</param>
+    /// <returns><see langword="true"/> if <paramref name="key"/> was found; otherwise, <see langword="false"/>.</returns>
     public bool TryGetValue(TKey key, [MaybeNullWhen(false)] out TValue value)
     {
         if (!EnumMetadata<TKey>.TryGetBitPosition(key, out var bit) || !IsBitSet(bit))
@@ -265,6 +347,11 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
         return true;
     }
 
+    /// <summary>
+    /// Removes the entry with the specified enum key from the map.
+    /// </summary>
+    /// <param name="key">The enum key to remove. Undefined values return <see langword="false"/>.</param>
+    /// <returns><see langword="true"/> if the entry was found and removed; otherwise, <see langword="false"/>.</returns>
     public bool Remove(TKey key)
     {
         if (!EnumMetadata<TKey>.TryGetBitPosition(key, out var bit) || !IsBitSet(bit))
@@ -276,6 +363,12 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
         return true;
     }
 
+    /// <summary>
+    /// Removes the entry with the specified enum key from the map and returns its value.
+    /// </summary>
+    /// <param name="key">The enum key to remove. Undefined values return <see langword="false"/>.</param>
+    /// <param name="value">When this method returns, contains the removed value if <paramref name="key"/> was found; otherwise, the default value for <typeparamref name="TValue"/>.</param>
+    /// <returns><see langword="true"/> if the entry was found and removed; otherwise, <see langword="false"/>.</returns>
     public bool Remove(TKey key, [MaybeNullWhen(false)] out TValue value)
     {
         if (!EnumMetadata<TKey>.TryGetBitPosition(key, out var bit) || !IsBitSet(bit))
@@ -291,6 +384,9 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
         return true;
     }
 
+    /// <summary>
+    /// Removes all entries from the map.
+    /// </summary>
     public void Clear()
     {
         if (!EnumMetadata<TKey>.IsLarge)
@@ -302,6 +398,10 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
             Array.Clear(_values);
     }
 
+    /// <summary>
+    /// Creates an independent <see cref="EnumSet{T}"/> snapshot containing the current keys of the map.
+    /// </summary>
+    /// <returns>A new <see cref="EnumSet{T}"/> populated with the map's keys.</returns>
     public EnumSet<TKey> ToKeySet()
     {
         if (!EnumMetadata<TKey>.IsLarge)
@@ -312,6 +412,10 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
         return new EnumSet<TKey>(copy);
     }
 
+    /// <summary>
+    /// Returns a read-only live view over this map.
+    /// </summary>
+    /// <returns>A <see cref="ReadOnlyEnumMap{TKey, TValue}"/> wrapping this map.</returns>
     public ReadOnlyEnumMap<TKey, TValue> AsReadOnly() =>
         new(this);
 
@@ -347,6 +451,10 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
             array[arrayIndex++] = kvp;
     }
 
+    /// <summary>
+    /// Returns a value-type enumerator that iterates through the map in ascending numerical order of the keys' underlying values.
+    /// </summary>
+    /// <returns>An <see cref="Enumerator"/> for this map.</returns>
     public Enumerator GetEnumerator() =>
         new(this);
 
@@ -380,6 +488,9 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
             _array![bit >> 6] &= ~(1UL << bit);
     }
 
+    /// <summary>
+    /// Enumerates the key/value pairs of an <see cref="EnumMap{TKey, TValue}"/> in ascending numerical order of the keys without heap allocations.
+    /// </summary>
     public struct Enumerator : IEnumerator<KeyValuePair<TKey, TValue>>
     {
         private readonly EnumMap<TKey, TValue>? _map;
@@ -394,11 +505,18 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
             Current = default;
         }
 
+        /// <summary>
+        /// Gets the key/value pair at the current position of the enumerator.
+        /// </summary>
         public KeyValuePair<TKey, TValue> Current { get; private set; }
 
         readonly object IEnumerator.Current =>
             Current;
 
+        /// <summary>
+        /// Advances the enumerator to the next entry in the map.
+        /// </summary>
+        /// <returns><see langword="true"/> if the enumerator successfully advanced to the next entry; otherwise, <see langword="false"/>.</returns>
         public bool MoveNext()
         {
             if (!EnumMetadata<TKey>.IsLarge)
@@ -431,6 +549,9 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
             return true;
         }
 
+        /// <summary>
+        /// Resets the enumerator to its initial position before the first entry.
+        /// </summary>
         public void Reset()
         {
             _bucketIndex = 0;
@@ -442,9 +563,15 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
             Current = default;
         }
 
+        /// <summary>
+        /// Releases resources used by the enumerator. This method is a no-op.
+        /// </summary>
         public readonly void Dispose() { }
     }
 
+    /// <summary>
+    /// Represents a read-only live view of the keys in an <see cref="EnumMap{TKey, TValue}"/>.
+    /// </summary>
     public sealed class KeyCollection : ICollection<TKey>, IReadOnlySet<TKey>, IEnumBitmask<TKey>
     {
         private readonly EnumMap<TKey, TValue> _map;
@@ -455,15 +582,34 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
         ulong IEnumBitmask<TKey>.Scalar => _map._scalar;
         ulong[]? IEnumBitmask<TKey>.Buckets => _map._array;
 
+        /// <summary>
+        /// Gets the number of keys in the collection.
+        /// </summary>
         public int Count =>
             _map.Count;
 
+        /// <summary>
+        /// Gets a value indicating whether the collection is read-only. Always returns <see langword="true"/>.
+        /// </summary>
         public bool IsReadOnly =>
             true;
 
+        /// <summary>
+        /// Determines whether the collection contains the specified enum key.
+        /// </summary>
+        /// <param name="item">The enum key to locate. Undefined values return <see langword="false"/>.</param>
+        /// <returns><see langword="true"/> if <paramref name="item"/> is present in the map; otherwise, <see langword="false"/>.</returns>
         public bool Contains(TKey item) =>
             _map.ContainsKey(item);
 
+        /// <summary>
+        /// Copies the keys to an array in ascending numerical order, starting at the specified array index.
+        /// </summary>
+        /// <param name="array">The destination array.</param>
+        /// <param name="arrayIndex">The zero-based index in <paramref name="array"/> at which copying begins.</param>
+        /// <exception cref="ArgumentNullException"><paramref name="array"/> is <see langword="null"/>.</exception>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="arrayIndex"/> is less than 0.</exception>
+        /// <exception cref="ArgumentException">The number of keys exceeds the available space from <paramref name="arrayIndex"/> to the end of <paramref name="array"/>.</exception>
         public void CopyTo(TKey[] array, int arrayIndex)
         {
             ArgumentNullException.ThrowIfNull(array);
@@ -485,24 +631,64 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
         bool ICollection<TKey>.Remove(TKey item) =>
             throw new NotSupportedException("Collection is read-only.");
 
+        /// <summary>
+        /// Determines whether this key collection and the specified collection contain the same elements.
+        /// </summary>
+        /// <param name="other">The collection to compare to this key collection.</param>
+        /// <returns><see langword="true"/> if both collections contain the same keys; otherwise, <see langword="false"/>.</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="other"/> is <see langword="null"/>.</exception>
         public bool SetEquals(IEnumerable<TKey> other) =>
             EnumSet<TKey>.BitmaskSetEquals(_map._scalar, _map._array, other);
 
+        /// <summary>
+        /// Determines whether this key collection shares at least one element with the specified collection.
+        /// </summary>
+        /// <param name="other">The collection to compare to this key collection.</param>
+        /// <returns><see langword="true"/> if both collections share at least one key; otherwise, <see langword="false"/>.</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="other"/> is <see langword="null"/>.</exception>
         public bool Overlaps(IEnumerable<TKey> other) =>
             EnumSet<TKey>.BitmaskOverlaps(_map._scalar, _map._array, other);
 
+        /// <summary>
+        /// Determines whether this key collection is a subset of the specified collection.
+        /// </summary>
+        /// <param name="other">The collection to compare to this key collection.</param>
+        /// <returns><see langword="true"/> if all keys in this collection are in <paramref name="other"/>; otherwise, <see langword="false"/>.</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="other"/> is <see langword="null"/>.</exception>
         public bool IsSubsetOf(IEnumerable<TKey> other) =>
             EnumSet<TKey>.BitmaskIsSubsetOf(_map._scalar, _map._array, other);
 
+        /// <summary>
+        /// Determines whether this key collection is a proper (strict) subset of the specified collection.
+        /// </summary>
+        /// <param name="other">The collection to compare to this key collection.</param>
+        /// <returns><see langword="true"/> if this key collection is a proper subset of <paramref name="other"/>; otherwise, <see langword="false"/>.</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="other"/> is <see langword="null"/>.</exception>
         public bool IsProperSubsetOf(IEnumerable<TKey> other) =>
             EnumSet<TKey>.BitmaskIsProperSubsetOf(_map._scalar, _map._array, other);
 
+        /// <summary>
+        /// Determines whether this key collection is a superset of the specified collection.
+        /// </summary>
+        /// <param name="other">The collection to compare to this key collection.</param>
+        /// <returns><see langword="true"/> if this key collection contains all elements of <paramref name="other"/>; otherwise, <see langword="false"/>.</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="other"/> is <see langword="null"/>.</exception>
         public bool IsSupersetOf(IEnumerable<TKey> other) =>
             EnumSet<TKey>.BitmaskIsSupersetOf(_map._scalar, _map._array, other);
 
+        /// <summary>
+        /// Determines whether this key collection is a proper (strict) superset of the specified collection.
+        /// </summary>
+        /// <param name="other">The collection to compare to this key collection.</param>
+        /// <returns><see langword="true"/> if this key collection is a proper superset of <paramref name="other"/>; otherwise, <see langword="false"/>.</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="other"/> is <see langword="null"/>.</exception>
         public bool IsProperSupersetOf(IEnumerable<TKey> other) =>
             EnumSet<TKey>.BitmaskIsProperSupersetOf(_map._scalar, _map._array, other);
 
+        /// <summary>
+        /// Returns a value-type enumerator that iterates through the keys in ascending numerical order.
+        /// </summary>
+        /// <returns>An <see cref="Enumerator"/> for this key collection.</returns>
         public Enumerator GetEnumerator() =>
             new(_map);
 
@@ -512,6 +698,9 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
         IEnumerator IEnumerable.GetEnumerator() =>
             GetEnumerator();
 
+        /// <summary>
+        /// Enumerates the keys of an <see cref="EnumMap{TKey, TValue}"/> in ascending numerical order without heap allocations.
+        /// </summary>
         public struct Enumerator : IEnumerator<TKey>
         {
             private readonly EnumMap<TKey, TValue>? _map;
@@ -526,11 +715,18 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
                 Current = default;
             }
 
+            /// <summary>
+            /// Gets the enum key at the current position of the enumerator.
+            /// </summary>
             public TKey Current { get; private set; }
 
             readonly object IEnumerator.Current =>
                 Current;
 
+            /// <summary>
+            /// Advances the enumerator to the next key in the collection.
+            /// </summary>
+            /// <returns><see langword="true"/> if the enumerator successfully advanced to the next key; otherwise, <see langword="false"/>.</returns>
             public bool MoveNext()
             {
                 if (!EnumMetadata<TKey>.IsLarge)
@@ -563,6 +759,9 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
                 return true;
             }
 
+            /// <summary>
+            /// Resets the enumerator to its initial position before the first key.
+            /// </summary>
             public void Reset()
             {
                 _bucketIndex = 0;
@@ -574,10 +773,16 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
                 Current = default;
             }
 
+            /// <summary>
+            /// Releases resources used by the enumerator. This method is a no-op.
+            /// </summary>
             public readonly void Dispose() { }
         }
     }
 
+    /// <summary>
+    /// Represents a read-only live view of the values in an <see cref="EnumMap{TKey, TValue}"/>.
+    /// </summary>
     public sealed class ValueCollection : ICollection<TValue>, IReadOnlyCollection<TValue>
     {
         private readonly EnumMap<TKey, TValue> _map;
@@ -585,15 +790,34 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
         internal ValueCollection(EnumMap<TKey, TValue> map) =>
             _map = map;
 
+        /// <summary>
+        /// Gets the number of values in the collection.
+        /// </summary>
         public int Count =>
             _map.Count;
 
+        /// <summary>
+        /// Gets a value indicating whether the collection is read-only. Always returns <see langword="true"/>.
+        /// </summary>
         public bool IsReadOnly =>
             true;
 
+        /// <summary>
+        /// Determines whether the collection contains a specific value using <see cref="EqualityComparer{T}.Default"/>.
+        /// </summary>
+        /// <param name="item">The value to locate.</param>
+        /// <returns><see langword="true"/> if <paramref name="item"/> is found; otherwise, <see langword="false"/>.</returns>
         public bool Contains(TValue item) =>
             _map.ContainsValue(item);
 
+        /// <summary>
+        /// Copies the values to an array in ascending numerical order of their corresponding keys, starting at the specified array index.
+        /// </summary>
+        /// <param name="array">The destination array.</param>
+        /// <param name="arrayIndex">The zero-based index in <paramref name="array"/> at which copying begins.</param>
+        /// <exception cref="ArgumentNullException"><paramref name="array"/> is <see langword="null"/>.</exception>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="arrayIndex"/> is less than 0.</exception>
+        /// <exception cref="ArgumentException">The number of values exceeds the available space from <paramref name="arrayIndex"/> to the end of <paramref name="array"/>.</exception>
         public void CopyTo(TValue[] array, int arrayIndex)
         {
             ArgumentNullException.ThrowIfNull(array);
@@ -615,6 +839,10 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
         bool ICollection<TValue>.Remove(TValue item) =>
             throw new NotSupportedException("Collection is read-only.");
 
+        /// <summary>
+        /// Returns a value-type enumerator that iterates through the values in ascending numerical order of their corresponding keys.
+        /// </summary>
+        /// <returns>An <see cref="Enumerator"/> for this value collection.</returns>
         public Enumerator GetEnumerator() =>
             new(_map);
 
@@ -624,6 +852,9 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
         IEnumerator IEnumerable.GetEnumerator() =>
             GetEnumerator();
 
+        /// <summary>
+        /// Enumerates the values of an <see cref="EnumMap{TKey, TValue}"/> in ascending numerical order of their keys without heap allocations.
+        /// </summary>
         public struct Enumerator : IEnumerator<TValue>
         {
             private readonly EnumMap<TKey, TValue>? _map;
@@ -638,11 +869,18 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
                 Current = default!;
             }
 
+            /// <summary>
+            /// Gets the value at the current position of the enumerator.
+            /// </summary>
             public TValue Current { get; private set; }
 
             readonly object? IEnumerator.Current =>
                 Current;
 
+            /// <summary>
+            /// Advances the enumerator to the next value in the collection.
+            /// </summary>
+            /// <returns><see langword="true"/> if the enumerator successfully advanced to the next value; otherwise, <see langword="false"/>.</returns>
             public bool MoveNext()
             {
                 if (!EnumMetadata<TKey>.IsLarge)
@@ -675,6 +913,9 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
                 return true;
             }
 
+            /// <summary>
+            /// Resets the enumerator to its initial position before the first value.
+            /// </summary>
             public void Reset()
             {
                 _bucketIndex = 0;
@@ -686,6 +927,9 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
                 Current = default!;
             }
 
+            /// <summary>
+            /// Releases resources used by the enumerator. This method is a no-op.
+            /// </summary>
             public readonly void Dispose() { }
         }
     }
