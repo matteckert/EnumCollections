@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using EnumCollections;
 
 namespace EnumCollections.AotSmokeTest;
@@ -65,6 +67,7 @@ internal static class Program
             undefinedValue: (UnsignedUInt64Enum)999UL);
 
         ExerciseLargeEnum();
+        ExerciseSmallEnumSetJson();
 
         Console.WriteLine("NativeAOT smoke test passed.");
         return 0;
@@ -313,6 +316,42 @@ internal static class Program
         Assert(readOnlyThrew, $"{typeName}: ReadOnlyEnumMap indexer set should throw NotSupportedException.");
     }
 
+    private static void ExerciseSmallEnumSetJson()
+    {
+        SmallEnumSet<ContiguousEnum> set = [ContiguousEnum.Zero, ContiguousEnum.Two, ContiguousEnum.Four];
+
+        var numericJson = JsonSerializer.Serialize(set, AotNumericJsonContext.Default.SmallEnumSetContiguousEnum);
+        Assert(numericJson == "[0,2,4]", $"Unexpected numeric JSON: {numericJson}");
+        var fromNumeric = JsonSerializer.Deserialize(numericJson, AotNumericJsonContext.Default.SmallEnumSetContiguousEnum);
+        Assert(fromNumeric.Equals(set), "Numeric JSON round-trip mismatch.");
+
+        var emptyJson = JsonSerializer.Serialize(SmallEnumSet<ContiguousEnum>.Empty, AotNumericJsonContext.Default.SmallEnumSetContiguousEnum);
+        Assert(emptyJson == "[]", $"Unexpected empty JSON: {emptyJson}");
+        var fromEmpty = JsonSerializer.Deserialize(emptyJson, AotNumericJsonContext.Default.SmallEnumSetContiguousEnum);
+        Assert(fromEmpty.IsEmpty, "Empty JSON round-trip should be empty.");
+
+        var stringJson = JsonSerializer.Serialize(set, AotStringJsonContext.Default.SmallEnumSetContiguousEnum);
+        Assert(stringJson == "[\"Zero\",\"Two\",\"Four\"]", $"Unexpected string JSON: {stringJson}");
+        var fromString = JsonSerializer.Deserialize(stringJson, AotStringJsonContext.Default.SmallEnumSetContiguousEnum);
+        Assert(fromString.Equals(set), "String JSON round-trip mismatch.");
+
+        var dto = new AotJsonPayload { Values = set };
+        var dtoJson = JsonSerializer.Serialize(dto, AotStringJsonContext.Default.AotJsonPayload);
+        var fromDto = JsonSerializer.Deserialize(dtoJson, AotStringJsonContext.Default.AotJsonPayload);
+        Assert(fromDto is not null && fromDto.Values.Equals(set), "DTO JSON round-trip mismatch.");
+
+        var invalidThrew = false;
+        try
+        {
+            _ = JsonSerializer.Deserialize("[99]", AotNumericJsonContext.Default.SmallEnumSetContiguousEnum);
+        }
+        catch (JsonException)
+        {
+            invalidThrew = true;
+        }
+        Assert(invalidThrew, "Deserializing undefined enum value should throw JsonException.");
+    }
+
     private static void Assert(bool condition, string message)
     {
         if (!condition)
@@ -389,3 +428,21 @@ internal enum LargeEnum
     V50, V51, V52, V53, V54, V55, V56, V57, V58, V59,
     V60, V61, V62, V63, V64, V65, V66, V67, V68, V69
 }
+
+internal sealed class AotJsonPayload
+{
+    [JsonConverter(typeof(SmallEnumSetJsonConverter<ContiguousEnum>))]
+    public SmallEnumSet<ContiguousEnum> Values { get; set; }
+}
+
+[JsonSourceGenerationOptions(Converters = [typeof(SmallEnumSetJsonConverter<ContiguousEnum>)])]
+[JsonSerializable(typeof(SmallEnumSet<ContiguousEnum>))]
+internal partial class AotNumericJsonContext : JsonSerializerContext;
+
+[JsonSourceGenerationOptions(
+    UseStringEnumConverter = true,
+    Converters = [typeof(SmallEnumSetJsonConverter<ContiguousEnum>)])]
+[JsonSerializable(typeof(SmallEnumSet<ContiguousEnum>))]
+[JsonSerializable(typeof(ContiguousEnum))]
+[JsonSerializable(typeof(AotJsonPayload))]
+internal partial class AotStringJsonContext : JsonSerializerContext;

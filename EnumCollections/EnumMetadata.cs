@@ -18,7 +18,7 @@ internal static class EnumMetadata<T> where T : struct, Enum
 {
     internal const int MaxSparseTableRange = 512;
 
-    private static readonly TypeCode UnderlyingTypeCode = Type.GetTypeCode(typeof(T));
+    internal static readonly TypeCode UnderlyingTypeCode = Type.GetTypeCode(typeof(T));
     private static readonly ulong MinValue;
 
     internal static readonly T[] Values;
