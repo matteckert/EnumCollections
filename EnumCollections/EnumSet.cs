@@ -8,26 +8,76 @@ using System.Runtime.InteropServices;
 
 namespace EnumCollections;
 
+/// <summary>
+/// Provides static factory methods for creating <see cref="EnumSet{T}"/> instances.
+/// </summary>
 public static class EnumSet
 {
+    /// <summary>
+    /// Creates an <see cref="EnumSet{T}"/> from a span of enum values. Supports C# collection expressions.
+    /// </summary>
+    /// <typeparam name="T">The enum type of elements in the set.</typeparam>
+    /// <param name="items">The enum values to include in the set.</param>
+    /// <returns>A new <see cref="EnumSet{T}"/> containing the specified elements.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">An element in <paramref name="items"/> is not a defined member of <typeparamref name="T"/>.</exception>
     public static EnumSet<T> Create<T>(ReadOnlySpan<T> items) where T : struct, Enum =>
         new(items);
 
+    /// <summary>
+    /// Creates an empty <see cref="EnumSet{T}"/>.
+    /// </summary>
+    /// <typeparam name="T">The enum type of elements in the set.</typeparam>
+    /// <returns>A new empty <see cref="EnumSet{T}"/>.</returns>
     public static EnumSet<T> NoneOf<T>() where T : struct, Enum =>
         new();
 
+    /// <summary>
+    /// Creates an <see cref="EnumSet{T}"/> containing all defined values of <typeparamref name="T"/>.
+    /// </summary>
+    /// <typeparam name="T">The enum type of elements in the set.</typeparam>
+    /// <returns>A new <see cref="EnumSet{T}"/> containing every distinct defined member of <typeparamref name="T"/>.</returns>
     public static EnumSet<T> AllOf<T>() where T : struct, Enum =>
         EnumSet<T>.AllOf();
 
+    /// <summary>
+    /// Creates an <see cref="EnumSet{T}"/> containing all defined values of <typeparamref name="T"/> that are not in <paramref name="set"/>.
+    /// </summary>
+    /// <typeparam name="T">The enum type of elements in the set.</typeparam>
+    /// <param name="set">The set to complement.</param>
+    /// <returns>A new <see cref="EnumSet{T}"/> containing the complement of <paramref name="set"/>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="set"/> is <see langword="null"/>.</exception>
     public static EnumSet<T> ComplementOf<T>(EnumSet<T> set) where T : struct, Enum =>
         EnumSet<T>.ComplementOf(set);
 
+    /// <summary>
+    /// Creates an <see cref="EnumSet{T}"/> containing all defined values of <typeparamref name="T"/> from <paramref name="from"/> through <paramref name="to"/>, inclusive, in ascending numerical order.
+    /// </summary>
+    /// <typeparam name="T">The enum type of elements in the set.</typeparam>
+    /// <param name="from">The inclusive lower bound of the range.</param>
+    /// <param name="to">The inclusive upper bound of the range.</param>
+    /// <returns>A new <see cref="EnumSet{T}"/> containing all defined enum values between <paramref name="from"/> and <paramref name="to"/>, inclusive.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="from"/> or <paramref name="to"/> is not a defined member of <typeparamref name="T"/>, or <paramref name="from"/> is numerically greater than <paramref name="to"/>.</exception>
     public static EnumSet<T> Range<T>(T from, T to) where T : struct, Enum =>
         EnumSet<T>.Range(from, to);
 
+    /// <summary>
+    /// Creates an <see cref="EnumSet{T}"/> containing the specified enum values.
+    /// </summary>
+    /// <typeparam name="T">The enum type of elements in the set.</typeparam>
+    /// <param name="items">The enum values to include in the set.</param>
+    /// <returns>A new <see cref="EnumSet{T}"/> containing the specified elements.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">An element in <paramref name="items"/> is not a defined member of <typeparamref name="T"/>.</exception>
     public static EnumSet<T> Of<T>(params ReadOnlySpan<T> items) where T : struct, Enum =>
         new(items);
 
+    /// <summary>
+    /// Creates an <see cref="EnumSet{T}"/> containing the enum values from the specified sequence.
+    /// </summary>
+    /// <typeparam name="T">The enum type of elements in the set.</typeparam>
+    /// <param name="items">The sequence of enum values to include in the set.</param>
+    /// <returns>A new <see cref="EnumSet{T}"/> containing the elements from <paramref name="items"/>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="items"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">An element in <paramref name="items"/> is not a defined member of <typeparamref name="T"/>.</exception>
     public static EnumSet<T> Of<T>(IEnumerable<T> items) where T : struct, Enum =>
         new(items);
 }
@@ -38,6 +88,16 @@ internal interface IEnumBitmask<T> where T : struct, Enum
     ulong[]? Buckets { get; }
 }
 
+/// <summary>
+/// Represents a mutable, bitmask-backed set of enum values.
+/// </summary>
+/// <typeparam name="T">The enum type of elements in the set.</typeparam>
+/// <remarks>
+/// Enums with 64 or fewer distinct defined values are stored in a single 64-bit integer for O(1) bitmask operations;
+/// larger enums use a compact <see cref="ulong"/> array.
+/// Enum aliases sharing the same underlying numeric value are treated as equivalent elements.
+/// Enumeration yields elements in ascending numerical order of their underlying values.
+/// </remarks>
 [CollectionBuilder(typeof(EnumSet), nameof(EnumSet.Create))]
 public class EnumSet<T> : ISet<T>, IReadOnlySet<T>, IEnumBitmask<T> where T : struct, Enum
 {
@@ -58,12 +118,20 @@ public class EnumSet<T> : ISet<T>, IReadOnlySet<T>, IEnumBitmask<T> where T : st
     ulong IEnumBitmask<T>.Scalar => _scalar;
     ulong[]? IEnumBitmask<T>.Buckets => _array;
 
+    /// <summary>
+    /// Initializes a new empty <see cref="EnumSet{T}"/>.
+    /// </summary>
     public EnumSet()
     {
         if (EnumMetadata<T>.IsLarge)
             _array = new ulong[EnumMetadata<T>.BucketCount];
     }
 
+    /// <summary>
+    /// Initializes a new <see cref="EnumSet{T}"/> containing the specified enum values.
+    /// </summary>
+    /// <param name="items">The enum values to add to the set.</param>
+    /// <exception cref="ArgumentOutOfRangeException">An element in <paramref name="items"/> is not a defined member of <typeparamref name="T"/>.</exception>
     public EnumSet(params ReadOnlySpan<T> items)
     {
         if (EnumMetadata<T>.IsLarge)
@@ -73,6 +141,12 @@ public class EnumSet<T> : ISet<T>, IReadOnlySet<T>, IEnumBitmask<T> where T : st
             Add(e);
     }
 
+    /// <summary>
+    /// Initializes a new <see cref="EnumSet{T}"/> containing the enum values from the specified sequence.
+    /// </summary>
+    /// <param name="items">The sequence of enum values to add to the set.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="items"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">An element in <paramref name="items"/> is not a defined member of <typeparamref name="T"/>.</exception>
     public EnumSet(IEnumerable<T> items)
     {
         ArgumentNullException.ThrowIfNull(items);
@@ -96,9 +170,18 @@ public class EnumSet<T> : ISet<T>, IReadOnlySet<T>, IEnumBitmask<T> where T : st
             Add(e);
     }
 
+    /// <summary>
+    /// Gets a value indicating whether the set is read-only. Always returns <see langword="false"/>.
+    /// </summary>
     public bool IsReadOnly =>
         false;
 
+    /// <summary>
+    /// Gets the number of elements in the set.
+    /// </summary>
+    /// <remarks>
+    /// Executes in O(1) time via hardware popcount for enums with at most 64 distinct values, or O(buckets) for larger enums.
+    /// </remarks>
     public int Count
     {
         get
@@ -113,6 +196,12 @@ public class EnumSet<T> : ISet<T>, IReadOnlySet<T>, IEnumBitmask<T> where T : st
         }
     }
 
+    /// <summary>
+    /// Adds the specified enum value to the set.
+    /// </summary>
+    /// <param name="item">The enum value to add.</param>
+    /// <returns><see langword="true"/> if <paramref name="item"/> was added; <see langword="false"/> if it was already present.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="item"/> is not a defined member of <typeparamref name="T"/>.</exception>
     public bool Add(T item)
     {
         var bit = GetBitPositionOrThrow(item);
@@ -133,6 +222,11 @@ public class EnumSet<T> : ISet<T>, IReadOnlySet<T>, IEnumBitmask<T> where T : st
     void ICollection<T>.Add(T item) =>
         Add(item);
 
+    /// <summary>
+    /// Removes the specified enum value from the set.
+    /// </summary>
+    /// <param name="item">The enum value to remove. Undefined values return <see langword="false"/>.</param>
+    /// <returns><see langword="true"/> if <paramref name="item"/> was present and removed; otherwise, <see langword="false"/>.</returns>
     public bool Remove(T item)
     {
         if (!EnumMetadata<T>.TryGetBitPosition(item, out var bit))
@@ -151,6 +245,11 @@ public class EnumSet<T> : ISet<T>, IReadOnlySet<T>, IEnumBitmask<T> where T : st
         return _array[bucket] != prev;
     }
 
+    /// <summary>
+    /// Determines whether the set contains the specified enum value.
+    /// </summary>
+    /// <param name="item">The enum value to locate. Undefined values return <see langword="false"/>.</param>
+    /// <returns><see langword="true"/> if <paramref name="item"/> is in the set; otherwise, <see langword="false"/>.</returns>
     public bool Contains(T item)
     {
         if (!EnumMetadata<T>.TryGetBitPosition(item, out var bit))
@@ -161,6 +260,9 @@ public class EnumSet<T> : ISet<T>, IReadOnlySet<T>, IEnumBitmask<T> where T : st
             : (_array![bit >> 6] & (1UL << bit)) != 0;
     }
 
+    /// <summary>
+    /// Removes all elements from the set.
+    /// </summary>
     public void Clear()
     {
         if (!EnumMetadata<T>.IsLarge)
@@ -169,6 +271,14 @@ public class EnumSet<T> : ISet<T>, IReadOnlySet<T>, IEnumBitmask<T> where T : st
             Array.Clear(_array!, 0, _array!.Length);
     }
 
+    /// <summary>
+    /// Copies the elements of the set to an array in ascending numerical order, starting at the specified array index.
+    /// </summary>
+    /// <param name="array">The destination array.</param>
+    /// <param name="arrayIndex">The zero-based index in <paramref name="array"/> at which copying begins.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="array"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="arrayIndex"/> is less than 0.</exception>
+    /// <exception cref="ArgumentException">The number of elements in the set exceeds the available space from <paramref name="arrayIndex"/> to the end of <paramref name="array"/>.</exception>
     public void CopyTo(T[] array, int arrayIndex)
     {
         ArgumentNullException.ThrowIfNull(array);
@@ -181,9 +291,21 @@ public class EnumSet<T> : ISet<T>, IReadOnlySet<T>, IEnumBitmask<T> where T : st
             array[arrayIndex++] = e;
     }
 
+    /// <summary>
+    /// Determines whether this set and the specified collection contain the same elements.
+    /// </summary>
+    /// <param name="other">The collection to compare to this set.</param>
+    /// <returns><see langword="true"/> if the sets contain the same elements; otherwise, <see langword="false"/>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="other"/> is <see langword="null"/>.</exception>
     public bool SetEquals(IEnumerable<T> other) =>
         BitmaskSetEquals(_scalar, _array, other);
 
+    /// <summary>
+    /// Modifies this set to contain all elements present in either this set or <paramref name="other"/>.
+    /// </summary>
+    /// <param name="other">The collection of elements to union with.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="other"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">An element in <paramref name="other"/> is not a defined member of <typeparamref name="T"/>.</exception>
     public void UnionWith(IEnumerable<T> other)
     {
         ArgumentNullException.ThrowIfNull(other);
@@ -217,6 +339,11 @@ public class EnumSet<T> : ISet<T>, IReadOnlySet<T>, IEnumBitmask<T> where T : st
         }
     }
 
+    /// <summary>
+    /// Modifies this set to contain only elements that are also present in <paramref name="other"/>.
+    /// </summary>
+    /// <param name="other">The collection to intersect with. Undefined enum values in <paramref name="other"/> are ignored.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="other"/> is <see langword="null"/>.</exception>
     public void IntersectWith(IEnumerable<T> other)
     {
         ArgumentNullException.ThrowIfNull(other);
@@ -253,6 +380,11 @@ public class EnumSet<T> : ISet<T>, IReadOnlySet<T>, IEnumBitmask<T> where T : st
             _array[i] &= scratch[i];
     }
 
+    /// <summary>
+    /// Removes all elements in <paramref name="other"/> from this set.
+    /// </summary>
+    /// <param name="other">The collection of elements to remove. Undefined enum values in <paramref name="other"/> are ignored.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="other"/> is <see langword="null"/>.</exception>
     public void ExceptWith(IEnumerable<T> other)
     {
         ArgumentNullException.ThrowIfNull(other);
@@ -292,6 +424,12 @@ public class EnumSet<T> : ISet<T>, IReadOnlySet<T>, IEnumBitmask<T> where T : st
         }
     }
 
+    /// <summary>
+    /// Modifies this set to contain only elements present in either this set or <paramref name="other"/>, but not both.
+    /// </summary>
+    /// <param name="other">The collection to compare against.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="other"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">An element in <paramref name="other"/> is not a defined member of <typeparamref name="T"/>.</exception>
     public void SymmetricExceptWith(IEnumerable<T> other)
     {
         ArgumentNullException.ThrowIfNull(other);
@@ -331,27 +469,70 @@ public class EnumSet<T> : ISet<T>, IReadOnlySet<T>, IEnumBitmask<T> where T : st
             _array[i] ^= scratch[i];
     }
 
+    /// <summary>
+    /// Determines whether this set shares at least one element with the specified collection.
+    /// </summary>
+    /// <param name="other">The collection to compare to this set.</param>
+    /// <returns><see langword="true"/> if this set and <paramref name="other"/> share at least one element; otherwise, <see langword="false"/>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="other"/> is <see langword="null"/>.</exception>
     public bool Overlaps(IEnumerable<T> other) =>
         BitmaskOverlaps(_scalar, _array, other);
 
+    /// <summary>
+    /// Determines whether this set is a subset of the specified collection.
+    /// </summary>
+    /// <param name="other">The collection to compare to this set.</param>
+    /// <returns><see langword="true"/> if all elements of this set are in <paramref name="other"/>; otherwise, <see langword="false"/>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="other"/> is <see langword="null"/>.</exception>
     public bool IsSubsetOf(IEnumerable<T> other) =>
         BitmaskIsSubsetOf(_scalar, _array, other);
 
+    /// <summary>
+    /// Determines whether this set is a proper (strict) subset of the specified collection.
+    /// </summary>
+    /// <param name="other">The collection to compare to this set.</param>
+    /// <returns><see langword="true"/> if this set is a proper subset of <paramref name="other"/>; otherwise, <see langword="false"/>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="other"/> is <see langword="null"/>.</exception>
     public bool IsProperSubsetOf(IEnumerable<T> other) =>
         BitmaskIsProperSubsetOf(_scalar, _array, other);
 
+    /// <summary>
+    /// Determines whether this set is a superset of the specified collection.
+    /// </summary>
+    /// <param name="other">The collection to compare to this set.</param>
+    /// <returns><see langword="true"/> if this set contains all elements of <paramref name="other"/>; otherwise, <see langword="false"/>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="other"/> is <see langword="null"/>.</exception>
     public bool IsSupersetOf(IEnumerable<T> other) =>
         BitmaskIsSupersetOf(_scalar, _array, other);
 
+    /// <summary>
+    /// Determines whether this set is a proper (strict) superset of the specified collection.
+    /// </summary>
+    /// <param name="other">The collection to compare to this set.</param>
+    /// <returns><see langword="true"/> if this set is a proper superset of <paramref name="other"/>; otherwise, <see langword="false"/>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="other"/> is <see langword="null"/>.</exception>
     public bool IsProperSupersetOf(IEnumerable<T> other) =>
         BitmaskIsProperSupersetOf(_scalar, _array, other);
 
+    /// <summary>
+    /// Returns a read-only live view over this set.
+    /// </summary>
+    /// <returns>A <see cref="ReadOnlyEnumSet{T}"/> wrapping this set.</returns>
     public ReadOnlyEnumSet<T> AsReadOnly() =>
         new(this);
 
+    /// <summary>
+    /// Creates an immutable <see cref="SmallEnumSet{T}"/> snapshot containing the current elements of this set in O(1) time.
+    /// </summary>
+    /// <returns>A <see cref="SmallEnumSet{T}"/> with the same elements as this set.</returns>
+    /// <exception cref="NotSupportedException"><typeparamref name="T"/> has more than 64 distinct defined values.</exception>
     public SmallEnumSet<T> ToSmallEnumSet() =>
         SmallEnumSet<T>.FromEnumSet(this);
 
+    /// <summary>
+    /// Returns a value-type enumerator that iterates through the set in ascending numerical order of the enum's underlying values.
+    /// </summary>
+    /// <returns>An <see cref="Enumerator"/> for this set.</returns>
     public Enumerator GetEnumerator() =>
         new(this);
 
@@ -361,6 +542,9 @@ public class EnumSet<T> : ISet<T>, IReadOnlySet<T>, IEnumBitmask<T> where T : st
     IEnumerator IEnumerable.GetEnumerator() =>
         GetEnumerator();
 
+    /// <summary>
+    /// Enumerates the elements of an <see cref="EnumSet{T}"/> in ascending numerical order without heap allocations.
+    /// </summary>
     public struct Enumerator : IEnumerator<T>
     {
         private readonly EnumSet<T>? _set;
@@ -375,11 +559,18 @@ public class EnumSet<T> : ISet<T>, IReadOnlySet<T>, IEnumBitmask<T> where T : st
             Current = default;
         }
 
+        /// <summary>
+        /// Gets the enum value at the current position of the enumerator.
+        /// </summary>
         public T Current { get; private set; }
 
         readonly object IEnumerator.Current =>
             Current;
 
+        /// <summary>
+        /// Advances the enumerator to the next element of the set.
+        /// </summary>
+        /// <returns><see langword="true"/> if the enumerator successfully advanced to the next element; otherwise, <see langword="false"/>.</returns>
         public bool MoveNext()
         {
             if (!EnumMetadata<T>.IsLarge)
@@ -412,6 +603,9 @@ public class EnumSet<T> : ISet<T>, IReadOnlySet<T>, IEnumBitmask<T> where T : st
             return true;
         }
 
+        /// <summary>
+        /// Resets the enumerator to its initial position before the first element.
+        /// </summary>
         public void Reset()
         {
             _bucketIndex = 0;
@@ -423,6 +617,9 @@ public class EnumSet<T> : ISet<T>, IReadOnlySet<T>, IEnumBitmask<T> where T : st
             Current = default;
         }
 
+        /// <summary>
+        /// Releases resources used by the enumerator. This method is a no-op.
+        /// </summary>
         public readonly void Dispose() { }
     }
 

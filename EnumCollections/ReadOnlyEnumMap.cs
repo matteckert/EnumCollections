@@ -5,11 +5,25 @@ using System.Diagnostics.CodeAnalysis;
 
 namespace EnumCollections;
 
+/// <summary>
+/// Represents a read-only live view over an <see cref="EnumMap{TKey, TValue}"/>.
+/// </summary>
+/// <typeparam name="TKey">The enum type of keys in the map.</typeparam>
+/// <typeparam name="TValue">The type of values in the map.</typeparam>
+/// <remarks>
+/// Changes made to the underlying <see cref="EnumMap{TKey, TValue}"/> are immediately visible through this wrapper.
+/// Mutating <see cref="IDictionary{TKey, TValue}"/> members are implemented explicitly and throw <see cref="NotSupportedException"/>.
+/// </remarks>
 public sealed class ReadOnlyEnumMap<TKey, TValue> : IReadOnlyDictionary<TKey, TValue>, IDictionary<TKey, TValue>
     where TKey : struct, Enum
 {
     private readonly EnumMap<TKey, TValue> _map;
 
+    /// <summary>
+    /// Initializes a new read-only wrapper around the specified <see cref="EnumMap{TKey, TValue}"/>.
+    /// </summary>
+    /// <param name="map">The underlying enum map to wrap.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="map"/> is <see langword="null"/>.</exception>
     public ReadOnlyEnumMap(EnumMap<TKey, TValue> map)
     {
         ArgumentNullException.ThrowIfNull(map);
@@ -18,30 +32,69 @@ public sealed class ReadOnlyEnumMap<TKey, TValue> : IReadOnlyDictionary<TKey, TV
 
     internal EnumMap<TKey, TValue> Inner => _map;
 
+    /// <summary>
+    /// Gets the number of key/value pairs in the map.
+    /// </summary>
     public int Count =>
         _map.Count;
 
+    /// <summary>
+    /// Gets the value associated with the specified enum key.
+    /// </summary>
+    /// <param name="key">The enum key whose value to retrieve.</param>
+    /// <returns>The value associated with <paramref name="key"/>.</returns>
+    /// <exception cref="KeyNotFoundException"><paramref name="key"/> is not present in the map.</exception>
     public TValue this[TKey key] =>
         _map[key];
 
+    /// <summary>
+    /// Gets a read-only collection containing the keys in the map.
+    /// </summary>
     public EnumMap<TKey, TValue>.KeyCollection Keys =>
         _map.Keys;
 
+    /// <summary>
+    /// Gets a read-only collection containing the values in the map.
+    /// </summary>
     public EnumMap<TKey, TValue>.ValueCollection Values =>
         _map.Values;
 
+    /// <summary>
+    /// Determines whether the map contains the specified enum key.
+    /// </summary>
+    /// <param name="key">The enum key to locate. Undefined values return <see langword="false"/>.</param>
+    /// <returns><see langword="true"/> if the map contains an entry with <paramref name="key"/>; otherwise, <see langword="false"/>.</returns>
     public bool ContainsKey(TKey key) =>
         _map.ContainsKey(key);
 
+    /// <summary>
+    /// Determines whether the map contains a specific value using <see cref="EqualityComparer{T}.Default"/>.
+    /// </summary>
+    /// <param name="value">The value to locate.</param>
+    /// <returns><see langword="true"/> if an entry with <paramref name="value"/> is found; otherwise, <see langword="false"/>.</returns>
     public bool ContainsValue(TValue value) =>
         _map.ContainsValue(value);
 
+    /// <summary>
+    /// Gets the value associated with the specified enum key.
+    /// </summary>
+    /// <param name="key">The enum key whose value to retrieve.</param>
+    /// <param name="value">When this method returns, contains the value associated with <paramref name="key"/> if found; otherwise, the default value for <typeparamref name="TValue"/>.</param>
+    /// <returns><see langword="true"/> if <paramref name="key"/> was found; otherwise, <see langword="false"/>.</returns>
     public bool TryGetValue(TKey key, [MaybeNullWhen(false)] out TValue value) =>
         _map.TryGetValue(key, out value);
 
+    /// <summary>
+    /// Creates an independent <see cref="EnumSet{T}"/> snapshot containing the current keys of the map.
+    /// </summary>
+    /// <returns>A new <see cref="EnumSet{T}"/> populated with the map's keys.</returns>
     public EnumSet<TKey> ToKeySet() =>
         _map.ToKeySet();
 
+    /// <summary>
+    /// Returns a value-type enumerator that iterates through the map in ascending numerical order of the keys' underlying values.
+    /// </summary>
+    /// <returns>An <see cref="EnumMap{TKey, TValue}.Enumerator"/> for this map.</returns>
     public EnumMap<TKey, TValue>.Enumerator GetEnumerator() =>
         _map.GetEnumerator();
 

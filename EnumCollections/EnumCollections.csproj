@@ -4,9 +4,8 @@
         <LangVersion>14.0</LangVersion>
         <Nullable>enable</Nullable>
         <IsAotCompatible>true</IsAotCompatible>
-        <WarningsAsErrors>$(WarningsAsErrors);IL2026;IL2057;IL2060;IL2070;IL2075;IL2091;IL3050;IL3051</WarningsAsErrors>
+        <WarningsAsErrors>$(WarningsAsErrors);IL2026;IL2057;IL2060;IL2070;IL2075;IL2091;IL3050;IL3051;CS1591</WarningsAsErrors>
         <GenerateDocumentationFile>true</GenerateDocumentationFile>
-        <NoWarn>$(NoWarn);CS1591</NoWarn>
 
         <Authors>Matt Eckert</Authors>
         <Company />
