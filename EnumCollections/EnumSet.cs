@@ -349,6 +349,9 @@ public class EnumSet<T> : ISet<T>, IReadOnlySet<T>, IEnumBitmask<T> where T : st
     public ReadOnlyEnumSet<T> AsReadOnly() =>
         new(this);
 
+    public SmallEnumSet<T> ToSmallEnumSet() =>
+        SmallEnumSet<T>.FromEnumSet(this);
+
     public Enumerator GetEnumerator() =>
         new(this);
 
@@ -649,7 +652,7 @@ public class EnumSet<T> : ISet<T>, IReadOnlySet<T>, IEnumBitmask<T> where T : st
         throw new ArgumentOutOfRangeException(nameof(item), item, $"Value '{item}' is not a defined member of enum '{typeof(T).Name}'.");
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static bool TryGetSpan(IEnumerable<T> other, out ReadOnlySpan<T> span)
+    internal static bool TryGetSpan(IEnumerable<T> other, out ReadOnlySpan<T> span)
     {
         if (other is T[] array)
         {
