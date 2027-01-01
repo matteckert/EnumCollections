@@ -618,6 +618,21 @@ public class EnumMapTests
             var set = EnumSet.Of(E00, E68);
             Assert.That(set.SetEquals(largeMap.Keys), Is.True);
             Assert.That(new EnumSet<LargeEnum>(largeMap.Keys).SetEquals(set), Is.True);
+
+            // Undefined enum values in non-bitmask inputs follow exact set semantics
+            Assert.That(smallMap.Keys.Overlaps(new[] { default(SmallEnum) }), Is.False);
+            Assert.That(smallMap.Keys.SetEquals(new[] { A, B, default(SmallEnum) }), Is.False);
+            Assert.That(smallMap.Keys.IsSupersetOf(new[] { A, default(SmallEnum) }), Is.False);
+            Assert.That(smallMap.Keys.IsProperSupersetOf(new[] { A, default(SmallEnum) }), Is.False);
+            Assert.That(smallMap.Keys.IsSubsetOf(new[] { A, B, default(SmallEnum) }), Is.True);
+            Assert.That(smallMap.Keys.IsProperSubsetOf(new[] { A, B, default(SmallEnum) }), Is.True);
+
+            Assert.That(largeMap.Keys.Overlaps(new[] { (LargeEnum)(-1) }), Is.False);
+            Assert.That(largeMap.Keys.SetEquals(new[] { E00, E68, (LargeEnum)(-1) }), Is.False);
+            Assert.That(largeMap.Keys.IsSupersetOf(new[] { E00, (LargeEnum)(-1) }), Is.False);
+            Assert.That(largeMap.Keys.IsProperSupersetOf(new[] { E00, (LargeEnum)(-1) }), Is.False);
+            Assert.That(largeMap.Keys.IsSubsetOf(new[] { E00, E68, (LargeEnum)(-1) }), Is.True);
+            Assert.That(largeMap.Keys.IsProperSubsetOf(new[] { E00, E68, (LargeEnum)(-1) }), Is.True);
         }
 
         private static void AssertSetOps<T>(

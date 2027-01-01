@@ -1682,6 +1682,430 @@ public class EnumSetTests
         }
     }
 
+    [TestFixture]
+    public class BulkSetOperationsNonEnumSetInputs
+    {
+        private static IEnumerable<T> AsLazyEnumerable<T>(params T[] items)
+        {
+            foreach (var item in items)
+                yield return item;
+        }
+
+        private static IEnumerable<IEnumerable<T>> WrapInputs<T>(params T[] items)
+        {
+            yield return items;
+            yield return new List<T>(items);
+            yield return AsLazyEnumerable(items);
+        }
+
+        [Test]
+        public void NullOther_ThrowsArgumentNullException_EvenWhenEmpty()
+        {
+            var smallEmpty = EnumSet.Of<SmallEnum>();
+            var smallPopulated = EnumSet.Of(A);
+            var largeEmpty = EnumSet.Of<LargeEnum>();
+            var largePopulated = EnumSet.Of(E00, E68);
+
+            foreach (var set in new[] { smallEmpty, smallPopulated })
+            {
+                Assert.That(() => set.UnionWith(null!), Throws.ArgumentNullException);
+                Assert.That(() => set.SymmetricExceptWith(null!), Throws.ArgumentNullException);
+                Assert.That(() => set.ExceptWith(null!), Throws.ArgumentNullException);
+                Assert.That(() => set.IntersectWith(null!), Throws.ArgumentNullException);
+                Assert.That(() => set.Overlaps(null!), Throws.ArgumentNullException);
+                Assert.That(() => set.SetEquals(null!), Throws.ArgumentNullException);
+                Assert.That(() => set.IsSubsetOf(null!), Throws.ArgumentNullException);
+                Assert.That(() => set.IsProperSubsetOf(null!), Throws.ArgumentNullException);
+                Assert.That(() => set.IsSupersetOf(null!), Throws.ArgumentNullException);
+                Assert.That(() => set.IsProperSupersetOf(null!), Throws.ArgumentNullException);
+            }
+
+            foreach (var set in new[] { largeEmpty, largePopulated })
+            {
+                Assert.That(() => set.UnionWith(null!), Throws.ArgumentNullException);
+                Assert.That(() => set.SymmetricExceptWith(null!), Throws.ArgumentNullException);
+                Assert.That(() => set.ExceptWith(null!), Throws.ArgumentNullException);
+                Assert.That(() => set.IntersectWith(null!), Throws.ArgumentNullException);
+                Assert.That(() => set.Overlaps(null!), Throws.ArgumentNullException);
+                Assert.That(() => set.SetEquals(null!), Throws.ArgumentNullException);
+                Assert.That(() => set.IsSubsetOf(null!), Throws.ArgumentNullException);
+                Assert.That(() => set.IsProperSubsetOf(null!), Throws.ArgumentNullException);
+                Assert.That(() => set.IsSupersetOf(null!), Throws.ArgumentNullException);
+                Assert.That(() => set.IsProperSupersetOf(null!), Throws.ArgumentNullException);
+            }
+        }
+
+        [Test]
+        public void SelfReferentialCalls_SmallAndLarge_BehaveAccurately()
+        {
+            // Small
+            var smallUnion = EnumSet.Of(A, B);
+            smallUnion.UnionWith(smallUnion);
+            Assert.That(smallUnion.SetEquals(EnumSet.Of(A, B)), Is.True);
+
+            var smallIntersect = EnumSet.Of(A, B);
+            smallIntersect.IntersectWith(smallIntersect);
+            Assert.That(smallIntersect.SetEquals(EnumSet.Of(A, B)), Is.True);
+
+            var smallExcept = EnumSet.Of(A, B);
+            smallExcept.ExceptWith(smallExcept);
+            Assert.That(smallExcept, Is.Empty);
+
+            var smallSym = EnumSet.Of(A, B);
+            smallSym.SymmetricExceptWith(smallSym);
+            Assert.That(smallSym, Is.Empty);
+
+            // Large
+            var largeUnion = EnumSet.Of(E00, E63, E64, E69);
+            largeUnion.UnionWith(largeUnion);
+            Assert.That(largeUnion.SetEquals(EnumSet.Of(E00, E63, E64, E69)), Is.True);
+
+            var largeIntersect = EnumSet.Of(E00, E63, E64, E69);
+            largeIntersect.IntersectWith(largeIntersect);
+            Assert.That(largeIntersect.SetEquals(EnumSet.Of(E00, E63, E64, E69)), Is.True);
+
+            var largeExcept = EnumSet.Of(E00, E63, E64, E69);
+            largeExcept.ExceptWith(largeExcept);
+            Assert.That(largeExcept, Is.Empty);
+
+            var largeSym = EnumSet.Of(E00, E63, E64, E69);
+            largeSym.SymmetricExceptWith(largeSym);
+            Assert.That(largeSym, Is.Empty);
+        }
+
+        [Test]
+        public void UnionWith_UndefinedThrows_DuplicatesAndAliasesHandled_SmallAndLarge()
+        {
+            foreach (var input in WrapInputs(A, default(SmallEnum)))
+            {
+                var set = EnumSet.Of(B);
+                Assert.That(() => set.UnionWith(input), Throws.TypeOf<ArgumentOutOfRangeException>());
+            }
+
+            foreach (var input in WrapInputs(B, D, D, C, C))
+            {
+                var set = EnumSet.Of(A);
+                set.UnionWith(input);
+                Assert.That(set.SetEquals(EnumSet.Of(A, B, C)), Is.True);
+            }
+
+            foreach (var input in WrapInputs(E00, (LargeEnum)(-1)))
+            {
+                var set = EnumSet.Of(E68);
+                Assert.That(() => set.UnionWith(input), Throws.TypeOf<ArgumentOutOfRangeException>());
+            }
+
+            foreach (var input in WrapInputs(E00, E00, E64, E64, E69))
+            {
+                var set = EnumSet.Of(E01);
+                set.UnionWith(input);
+                Assert.That(set.SetEquals(EnumSet.Of(E00, E01, E64, E69)), Is.True);
+            }
+        }
+
+        [Test]
+        public void SymmetricExceptWith_UndefinedThrowsBeforeMutating_DuplicatesAndAliasesToggledOnce_SmallAndLarge()
+        {
+            // Small: undefined value leaves set unmodified
+            foreach (var input in WrapInputs(A, C, default(SmallEnum)))
+            {
+                var set = EnumSet.Of(A, B);
+                Assert.That(() => set.SymmetricExceptWith(input), Throws.TypeOf<ArgumentOutOfRangeException>());
+                Assert.That(set.SetEquals(EnumSet.Of(A, B)), Is.True);
+            }
+
+            // Small: duplicates & aliases toggle once
+            foreach (var input in WrapInputs(A, A, B, D, C, C))
+            {
+                var set = EnumSet.Of(A, B);
+                set.SymmetricExceptWith(input);
+                Assert.That(set.SetEquals(EnumSet.Of(C)), Is.True);
+            }
+
+            // Large: undefined value leaves set unmodified
+            foreach (var input in WrapInputs(E00, E64, (LargeEnum)(-1)))
+            {
+                var set = EnumSet.Of(E00, E68);
+                Assert.That(() => set.SymmetricExceptWith(input), Throws.TypeOf<ArgumentOutOfRangeException>());
+                Assert.That(set.SetEquals(EnumSet.Of(E00, E68)), Is.True);
+            }
+
+            // Large: duplicates toggle once
+            foreach (var input in WrapInputs(E00, E00, E64, E64, E68, E68))
+            {
+                var set = EnumSet.Of(E00, E68);
+                set.SymmetricExceptWith(input);
+                Assert.That(set.SetEquals(EnumSet.Of(E64)), Is.True);
+            }
+        }
+
+        [Test]
+        public void ExceptWith_UndefinedIgnored_DuplicatesAndAliasesHandled_SmallAndLarge()
+        {
+            foreach (var input in WrapInputs(default(SmallEnum), D, D, (SmallEnum)42))
+            {
+                var set = EnumSet.Of(A, B, C);
+                set.ExceptWith(input);
+                Assert.That(set.SetEquals(EnumSet.Of(A, C)), Is.True);
+            }
+
+            foreach (var input in WrapInputs((LargeEnum)(-1), E64, E64, (LargeEnum)999, E00))
+            {
+                var set = EnumSet.Of(E00, E63, E64, E69);
+                set.ExceptWith(input);
+                Assert.That(set.SetEquals(EnumSet.Of(E63, E69)), Is.True);
+            }
+
+            // Empty set with undefined values
+            var emptySmall = EnumSet.Of<SmallEnum>();
+            emptySmall.ExceptWith(new[] { default(SmallEnum) });
+            Assert.That(emptySmall, Is.Empty);
+        }
+
+        [Test]
+        public void IntersectWith_UndefinedIgnored_DuplicatesAndAliasesHandled_SmallAndLarge()
+        {
+            foreach (var input in WrapInputs(default(SmallEnum), D, D, C))
+            {
+                var set = EnumSet.Of(A, B);
+                set.IntersectWith(input);
+                Assert.That(set.SetEquals(EnumSet.Of(B)), Is.True);
+            }
+
+            foreach (var input in WrapInputs(default(SmallEnum), (SmallEnum)42))
+            {
+                var set = EnumSet.Of(A, B);
+                set.IntersectWith(input);
+                Assert.That(set, Is.Empty);
+            }
+
+            foreach (var input in WrapInputs((LargeEnum)(-1), E64, E64, E69, (LargeEnum)999))
+            {
+                var set = EnumSet.Of(E00, E64, E68);
+                set.IntersectWith(input);
+                Assert.That(set.SetEquals(EnumSet.Of(E64)), Is.True);
+            }
+
+            // Empty set stays empty
+            var emptyLarge = EnumSet.Of<LargeEnum>();
+            emptyLarge.IntersectWith(new[] { (LargeEnum)(-1), E00 });
+            Assert.That(emptyLarge, Is.Empty);
+        }
+
+        [Test]
+        public void Overlaps_UndefinedIgnored_DuplicatesAndAliasesHandled_SmallAndLarge()
+        {
+            var small = EnumSet.Of(A, B);
+            foreach (var input in WrapInputs(default(SmallEnum), (SmallEnum)42))
+                Assert.That(small.Overlaps(input), Is.False);
+            foreach (var input in WrapInputs(default(SmallEnum), D))
+                Assert.That(small.Overlaps(input), Is.True);
+            Assert.That(EnumSet.Of<SmallEnum>().Overlaps(new[] { default(SmallEnum), A }), Is.False);
+
+            var large = EnumSet.Of(E00, E64);
+            foreach (var input in WrapInputs((LargeEnum)(-1), E69))
+                Assert.That(large.Overlaps(input), Is.False);
+            foreach (var input in WrapInputs((LargeEnum)(-1), E64, E64))
+                Assert.That(large.Overlaps(input), Is.True);
+            Assert.That(EnumSet.Of<LargeEnum>().Overlaps(new[] { (LargeEnum)(-1), E00 }), Is.False);
+        }
+
+        [Test]
+        public void SetEquals_UndefinedReturnsFalse_DuplicatesAndAliasesHandled_SmallAndLarge()
+        {
+            var small = EnumSet.Of(A, B);
+            foreach (var input in WrapInputs(A, D, default(SmallEnum)))
+                Assert.That(small.SetEquals(input), Is.False);
+            foreach (var input in WrapInputs(A, A, D, B))
+                Assert.That(small.SetEquals(input), Is.True);
+            foreach (var input in WrapInputs(A))
+                Assert.That(small.SetEquals(input), Is.False);
+            Assert.That(EnumSet.Of<SmallEnum>().SetEquals(new[] { default(SmallEnum) }), Is.False);
+            Assert.That(EnumSet.Of<SmallEnum>().SetEquals(Array.Empty<SmallEnum>()), Is.True);
+
+            var large = EnumSet.Of(E00, E64);
+            foreach (var input in WrapInputs(E00, E64, (LargeEnum)(-1)))
+                Assert.That(large.SetEquals(input), Is.False);
+            foreach (var input in WrapInputs(E00, E00, E64, E64))
+                Assert.That(large.SetEquals(input), Is.True);
+            foreach (var input in WrapInputs(E00))
+                Assert.That(large.SetEquals(input), Is.False);
+            Assert.That(EnumSet.Of<LargeEnum>().SetEquals(new[] { (LargeEnum)(-1) }), Is.False);
+            Assert.That(EnumSet.Of<LargeEnum>().SetEquals(Array.Empty<LargeEnum>()), Is.True);
+        }
+
+        [Test]
+        public void IsSupersetOf_UndefinedReturnsFalse_DuplicatesAndAliasesHandled_SmallAndLarge()
+        {
+            var small = EnumSet.Of(A, B);
+            foreach (var input in WrapInputs(A, default(SmallEnum)))
+                Assert.That(small.IsSupersetOf(input), Is.False);
+            foreach (var input in WrapInputs(D, D))
+                Assert.That(small.IsSupersetOf(input), Is.True);
+            Assert.That(EnumSet.Of<SmallEnum>().IsSupersetOf(new[] { default(SmallEnum) }), Is.False);
+            Assert.That(EnumSet.Of<SmallEnum>().IsSupersetOf(Array.Empty<SmallEnum>()), Is.True);
+
+            var large = EnumSet.Of(E00, E64);
+            foreach (var input in WrapInputs(E00, (LargeEnum)(-1)))
+                Assert.That(large.IsSupersetOf(input), Is.False);
+            foreach (var input in WrapInputs(E64, E64))
+                Assert.That(large.IsSupersetOf(input), Is.True);
+            Assert.That(EnumSet.Of<LargeEnum>().IsSupersetOf(new[] { (LargeEnum)(-1) }), Is.False);
+            Assert.That(EnumSet.Of<LargeEnum>().IsSupersetOf(Array.Empty<LargeEnum>()), Is.True);
+        }
+
+        [Test]
+        public void IsProperSupersetOf_UndefinedReturnsFalse_DuplicatesAndAliasesHandled_SmallAndLarge()
+        {
+            var small = EnumSet.Of(A, B);
+            foreach (var input in WrapInputs(A, default(SmallEnum)))
+                Assert.That(small.IsProperSupersetOf(input), Is.False);
+            foreach (var input in WrapInputs(D, D))
+                Assert.That(small.IsProperSupersetOf(input), Is.True);
+            foreach (var input in WrapInputs(A, D, B))
+                Assert.That(small.IsProperSupersetOf(input), Is.False);
+            Assert.That(EnumSet.Of<SmallEnum>().IsProperSupersetOf(Array.Empty<SmallEnum>()), Is.False);
+            Assert.That(EnumSet.Of<SmallEnum>().IsProperSupersetOf(new[] { default(SmallEnum) }), Is.False);
+
+            var large = EnumSet.Of(E00, E64);
+            foreach (var input in WrapInputs(E00, (LargeEnum)(-1)))
+                Assert.That(large.IsProperSupersetOf(input), Is.False);
+            foreach (var input in WrapInputs(E64, E64))
+                Assert.That(large.IsProperSupersetOf(input), Is.True);
+            foreach (var input in WrapInputs(E00, E64, E64))
+                Assert.That(large.IsProperSupersetOf(input), Is.False);
+            Assert.That(EnumSet.Of<LargeEnum>().IsProperSupersetOf(Array.Empty<LargeEnum>()), Is.False);
+        }
+
+        [Test]
+        public void IsSubsetOf_UndefinedIgnored_DuplicatesAndAliasesHandled_SmallAndLarge()
+        {
+            var small = EnumSet.Of(A, B);
+            foreach (var input in WrapInputs(A, D, default(SmallEnum)))
+                Assert.That(small.IsSubsetOf(input), Is.True);
+            foreach (var input in WrapInputs(A, default(SmallEnum)))
+                Assert.That(small.IsSubsetOf(input), Is.False);
+            Assert.That(EnumSet.Of<SmallEnum>().IsSubsetOf(new[] { default(SmallEnum) }), Is.True);
+
+            var large = EnumSet.Of(E00, E64);
+            foreach (var input in WrapInputs(E00, E00, E64, (LargeEnum)(-1)))
+                Assert.That(large.IsSubsetOf(input), Is.True);
+            foreach (var input in WrapInputs(E00, (LargeEnum)(-1)))
+                Assert.That(large.IsSubsetOf(input), Is.False);
+            Assert.That(EnumSet.Of<LargeEnum>().IsSubsetOf(new[] { (LargeEnum)(-1) }), Is.True);
+        }
+
+        [Test]
+        public void IsProperSubsetOf_UndefinedCountsAsUnfound_DuplicatesAndAliasesHandled_SmallAndLarge()
+        {
+            var small = EnumSet.Of(A, B);
+            foreach (var input in WrapInputs(A, D, default(SmallEnum)))
+                Assert.That(small.IsProperSubsetOf(input), Is.True);
+            foreach (var input in WrapInputs(A, default(SmallEnum)))
+                Assert.That(small.IsProperSubsetOf(input), Is.False);
+            foreach (var input in WrapInputs(A, A, B, D))
+                Assert.That(small.IsProperSubsetOf(input), Is.False);
+            foreach (var input in WrapInputs(A, D, C))
+                Assert.That(small.IsProperSubsetOf(input), Is.True);
+            Assert.That(EnumSet.Of<SmallEnum>().IsProperSubsetOf(new[] { default(SmallEnum) }), Is.True);
+            Assert.That(EnumSet.Of<SmallEnum>().IsProperSubsetOf(Array.Empty<SmallEnum>()), Is.False);
+
+            var large = EnumSet.Of(E00, E64);
+            foreach (var input in WrapInputs(E00, E64, (LargeEnum)(-1)))
+                Assert.That(large.IsProperSubsetOf(input), Is.True);
+            foreach (var input in WrapInputs(E00, (LargeEnum)(-1)))
+                Assert.That(large.IsProperSubsetOf(input), Is.False);
+            foreach (var input in WrapInputs(E00, E00, E64, E64))
+                Assert.That(large.IsProperSubsetOf(input), Is.False);
+            foreach (var input in WrapInputs(E00, E64, E69))
+                Assert.That(large.IsProperSubsetOf(input), Is.True);
+            Assert.That(EnumSet.Of<LargeEnum>().IsProperSubsetOf(new[] { (LargeEnum)(-1) }), Is.True);
+            Assert.That(EnumSet.Of<LargeEnum>().IsProperSubsetOf(Array.Empty<LargeEnum>()), Is.False);
+        }
+
+        [Test]
+        public void BulkOperations_WithPreAllocatedArray_ZeroHeapAllocations_Small()
+        {
+            var set = EnumSet.Of(A, B);
+            var other = new[] { B, C };
+            var same = new[] { A, B };
+            var sub = new[] { A };
+            var super = new[] { A, B, C };
+
+            // Warm up all paths before measuring allocations
+            set.UnionWith(other);
+            set.ExceptWith(other);
+            set.IntersectWith(same);
+            set.SymmetricExceptWith(other);
+            _ = set.Overlaps(other);
+            _ = set.SetEquals(same);
+            _ = set.IsSubsetOf(super);
+            _ = set.IsProperSubsetOf(super);
+            _ = set.IsSupersetOf(sub);
+            _ = set.IsProperSupersetOf(sub);
+
+            set.Clear();
+            set.Add(A);
+            set.Add(B);
+
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            set.UnionWith(other);
+            set.ExceptWith(sub);
+            set.IntersectWith(super);
+            set.SymmetricExceptWith(other);
+            _ = set.Overlaps(other);
+            _ = set.SetEquals(same);
+            _ = set.IsSubsetOf(super);
+            _ = set.IsProperSubsetOf(super);
+            _ = set.IsSupersetOf(sub);
+            _ = set.IsProperSupersetOf(sub);
+            var after = GC.GetAllocatedBytesForCurrentThread();
+
+            Assert.That(after - before, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void BulkOperations_WithPreAllocatedArray_ZeroHeapAllocations_Large()
+        {
+            var set = EnumSet.Of(E00, E64);
+            var other = new[] { E64, E69 };
+            var same = new[] { E00, E64 };
+            var sub = new[] { E00 };
+            var super = new[] { E00, E64, E69 };
+
+            // Warm up all paths before measuring allocations
+            set.UnionWith(other);
+            set.ExceptWith(other);
+            set.IntersectWith(same);
+            set.SymmetricExceptWith(other);
+            _ = set.Overlaps(other);
+            _ = set.SetEquals(same);
+            _ = set.IsSubsetOf(super);
+            _ = set.IsProperSubsetOf(super);
+            _ = set.IsSupersetOf(sub);
+            _ = set.IsProperSupersetOf(sub);
+
+            set.Clear();
+            set.Add(E00);
+            set.Add(E64);
+
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            set.UnionWith(other);
+            set.ExceptWith(sub);
+            set.IntersectWith(super);
+            set.SymmetricExceptWith(other);
+            _ = set.Overlaps(other);
+            _ = set.SetEquals(same);
+            _ = set.IsSubsetOf(super);
+            _ = set.IsProperSubsetOf(super);
+            _ = set.IsSupersetOf(sub);
+            _ = set.IsProperSupersetOf(sub);
+            var after = GC.GetAllocatedBytesForCurrentThread();
+
+            Assert.That(after - before, Is.EqualTo(0));
+        }
+    }
+
     public enum SmallEnum
     {
         A = 9999,

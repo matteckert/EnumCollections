@@ -476,41 +476,23 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
         bool ICollection<TKey>.Remove(TKey item) =>
             throw new NotSupportedException("Collection is read-only.");
 
-        public bool SetEquals(IEnumerable<TKey> other)
-        {
-            var otherMask = EnumSet<TKey>.BitmaskFrom(other);
-            return EnumSet<TKey>.BitmaskEquals(_map._scalar, _map._array, otherMask.Scalar, otherMask.Buckets);
-        }
+        public bool SetEquals(IEnumerable<TKey> other) =>
+            EnumSet<TKey>.BitmaskSetEquals(_map._scalar, _map._array, other);
 
-        public bool Overlaps(IEnumerable<TKey> other)
-        {
-            var otherMask = EnumSet<TKey>.BitmaskFrom(other);
-            return EnumSet<TKey>.BitmaskOverlaps(_map._scalar, _map._array, otherMask.Scalar, otherMask.Buckets);
-        }
+        public bool Overlaps(IEnumerable<TKey> other) =>
+            EnumSet<TKey>.BitmaskOverlaps(_map._scalar, _map._array, other);
 
-        public bool IsSubsetOf(IEnumerable<TKey> other)
-        {
-            var otherMask = EnumSet<TKey>.BitmaskFrom(other);
-            return EnumSet<TKey>.BitmaskIsSubset(_map._scalar, _map._array, otherMask.Scalar, otherMask.Buckets);
-        }
+        public bool IsSubsetOf(IEnumerable<TKey> other) =>
+            EnumSet<TKey>.BitmaskIsSubsetOf(_map._scalar, _map._array, other);
 
-        public bool IsProperSubsetOf(IEnumerable<TKey> other)
-        {
-            var otherMask = EnumSet<TKey>.BitmaskFrom(other);
-            return EnumSet<TKey>.BitmaskIsProperSubset(_map._scalar, _map._array, otherMask.Scalar, otherMask.Buckets);
-        }
+        public bool IsProperSubsetOf(IEnumerable<TKey> other) =>
+            EnumSet<TKey>.BitmaskIsProperSubsetOf(_map._scalar, _map._array, other);
 
-        public bool IsSupersetOf(IEnumerable<TKey> other)
-        {
-            var otherMask = EnumSet<TKey>.BitmaskFrom(other);
-            return EnumSet<TKey>.BitmaskIsSubset(otherMask.Scalar, otherMask.Buckets, _map._scalar, _map._array);
-        }
+        public bool IsSupersetOf(IEnumerable<TKey> other) =>
+            EnumSet<TKey>.BitmaskIsSupersetOf(_map._scalar, _map._array, other);
 
-        public bool IsProperSupersetOf(IEnumerable<TKey> other)
-        {
-            var otherMask = EnumSet<TKey>.BitmaskFrom(other);
-            return EnumSet<TKey>.BitmaskIsProperSubset(otherMask.Scalar, otherMask.Buckets, _map._scalar, _map._array);
-        }
+        public bool IsProperSupersetOf(IEnumerable<TKey> other) =>
+            EnumSet<TKey>.BitmaskIsProperSupersetOf(_map._scalar, _map._array, other);
 
         public Enumerator GetEnumerator() =>
             new(_map);
