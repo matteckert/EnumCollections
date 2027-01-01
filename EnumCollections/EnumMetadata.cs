@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.Linq;
 using System.Numerics;
 using System.Runtime.CompilerServices;
@@ -136,7 +137,8 @@ internal static class EnumMetadata<T> where T : struct, Enum
             var offset = unchecked(ToUInt64(value) - MinValue);
             if (offset < SparseTableLength)
             {
-                var bit = SparseTable![(int)offset];
+                Debug.Assert(offset < (ulong)SparseTable!.Length);
+                var bit = Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(SparseTable!), (nint)offset);
                 if (bit >= 0)
                 {
                     bitPosition = bit;

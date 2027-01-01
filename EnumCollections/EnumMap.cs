@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 
 namespace EnumCollections;
 
@@ -232,7 +233,8 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
             if (!EnumMetadata<TKey>.TryGetBitPosition(key, out var bit) || !IsBitSet(bit))
                 ThrowKeyNotFound(key);
 
-            return _values[bit];
+            Debug.Assert((uint)bit < (uint)_values.Length);
+            return Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(_values), (nint)(uint)bit);
         }
         set
         {
@@ -373,7 +375,8 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
             return false;
         }
 
-        value = _values[bit];
+        Debug.Assert((uint)bit < (uint)_values.Length);
+        value = Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(_values), (nint)(uint)bit);
         return true;
     }
 
@@ -508,10 +511,15 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
         GetEnumerator();
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private bool IsBitSet(int bit) =>
-        !EnumMetadata<TKey>.IsLarge
-            ? (_scalar & (1UL << bit)) != 0
-            : (_array![bit >> 6] & (1UL << bit)) != 0;
+    private bool IsBitSet(int bit)
+    {
+        if (!EnumMetadata<TKey>.IsLarge)
+            return (_scalar & (1UL << bit)) != 0;
+
+        var bucket = (uint)bit >> 6;
+        Debug.Assert(bucket < (uint)_array!.Length);
+        return (Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(_array!), (nint)bucket) & (1UL << bit)) != 0;
+    }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void SetBit(int bit)
