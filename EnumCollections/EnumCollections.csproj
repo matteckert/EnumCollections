@@ -9,7 +9,7 @@
 
         <Authors>Matt Eckert</Authors>
         <Company />
-        <Description>Port of Java's EnumSet</Description>
+        <Description>High-performance, bitmask-backed enum collections for .NET inspired by Java's EnumSet and EnumMap: EnumSet&lt;T&gt;, value-type SmallEnumSet&lt;T&gt;, EnumMap&lt;TKey, TValue&gt;, read-only wrappers, System.Text.Json support, and full trimming/NativeAOT compatibility.</Description>
         <Copyright>Apache 2.0</Copyright>
         <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
         <PackageProjectUrl>https://github.com/matteckert/EnumCollections</PackageProjectUrl>
@@ -17,8 +17,7 @@
         <PackageReadmeFile>README.md</PackageReadmeFile>
         <RepositoryUrl>https://github.com/matteckert/EnumCollections</RepositoryUrl>
         <RepositoryType>git</RepositoryType>
-        <PackageTags>enum enums collection collections java enumset</PackageTags>
-        <PackageReleaseNotes>Performance fixes, BitOperations popcount/enumeration, IReadOnlySet, CollectionBuilder, and nullable annotations</PackageReleaseNotes>
+        <PackageTags>enum enums collection collections java enumset smallenumset enummap bitmask dictionary aot json</PackageTags>
         <Version>4.1.1</Version>
 
         <IncludeSymbols>true</IncludeSymbols>
