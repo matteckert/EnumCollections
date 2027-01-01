@@ -178,12 +178,13 @@ ReadOnlyEnumMap<Bird, string> readOnlyColors = colors.AsReadOnly(); // live view
 
 ### Benchmarks
 
-A BenchmarkDotNet suite comparing `EnumSet<T>` and `EnumMap<TKey, TValue>` against `HashSet<T>`, `Dictionary<TKey, TValue>`, and `FrozenDictionary<TKey, TValue>` across contiguous and sparse enum shapes is included in `EnumCollections.Benchmarks`. Highlights on .NET 10 (i7-13700K):
+A BenchmarkDotNet suite comparing `EnumSet<T>`, `SmallEnumSet<T>`, and `EnumMap<TKey, TValue>` against `HashSet<T>`, `Dictionary<TKey, TValue>`, and `FrozenDictionary<TKey, TValue>` across contiguous and sparse enum shapes is included in `EnumCollections.Benchmarks`. Highlights on .NET 10 (i7-13700K):
 
-- **`EnumSet<T>` vs. `HashSet<T>`:** Up to **26× faster** on `Add`/`Remove`, **3.2× faster** on `Contains` hits (sub-nanosecond on small contiguous enums), and **up to 89.6× faster** on bulk set operations (`IntersectWith`, `SetEquals`, `UnionWith`) with **0 B allocated** (vs. `40 B` for `HashSet.UnionWith`).
-- **`EnumMap<TKey, TValue>` vs. `Dictionary<TKey, TValue>`:** Up to **11.6× faster** on `Add`/`Remove`, **3.9× faster** on indexer writes, and **3.6×–4.2× faster** on `TryGetValue` hits for contiguous and bounded-sparse enums, with **0 B allocated**.
-- **`EnumMap<TKey, TValue>` vs. `FrozenDictionary<TKey, TValue>`:** Matches lookup speed on contiguous enums, beats it by **3.0×–6.9×** on bounded-sparse lookups, and iterates pairs **1.2×–2.5× faster** while remaining mutable (`FrozenDictionary` wins `Keys` iteration).
-- **Trade-off:** For unbounded-sparse enums with wide, arbitrary values, single-element lookups (`Contains` / `TryGetValue`) are ~1.4×–1.5× slower than `HashSet`/`Dictionary`, while mutations and set operations remain faster.
+- **`EnumSet<T>` vs. `HashSet<T>`:** Up to **24.9× faster** on `Add`/`Remove`, **2.8×–3.3× faster** on `Contains` hits (contiguous and bounded-sparse), **1.5×–1.6× faster** on small/sparse iteration, and **up to 96.3× faster** on bulk set operations (`IntersectWith`, `SetEquals`, `UnionWith`) with **0 B allocated** (vs. `40 B` for `HashSet.UnionWith`).
+- **`SmallEnumSet<T>` vs. `HashSet<T>` & `EnumSet<T>`:** **0 B allocated** across every operation. Construction (`Of` / `[...]`) is **5.2×–21.8× faster** than `HashSet` (**1.5×–3.4× faster** than `EnumSet`, vs. `336 B` / `40 B`), non-mutating set algebra (`|`, `&`, `-`, `^`, `~`) and `SetEquals` run in sub-cycle register ops (`< 0.04 ns` vs. `65–81 ns` / `392–432 B` for `HashSet`), and `Contains` stays at **parity with `HashSet`** even on unbounded-sparse enums.
+- **`EnumMap<TKey, TValue>` vs. `Dictionary<TKey, TValue>`:** Up to **7.9× faster** on `Add`/`Remove`, **6.8× faster** on indexer writes, and **3.7×–4.3× faster** on `TryGetValue` hits for contiguous and bounded-sparse enums, with **0 B allocated**.
+- **`EnumMap<TKey, TValue>` vs. `FrozenDictionary<TKey, TValue>`:** Matches or edges out lookup speed on contiguous enums, beats it by **3.2×–5.7×** on bounded-sparse lookups, and iterates pairs **1.2×–2.4× faster** while remaining mutable (`FrozenDictionary` wins `Keys` iteration).
+- **Trade-off:** For unbounded-sparse enums with wide, arbitrary values, `EnumSet` and `EnumMap` single-element lookups (`Contains` / `TryGetValue`) are ~1.4×–1.5× slower than `HashSet`/`Dictionary` (and `EnumMap` `IndexerSet` is 1.1× slower), while bulk set operations and iteration remain faster—or use `SmallEnumSet<T>` (≤ 64 values) for lookup parity with `HashSet<T>`.
 
 See [BENCHMARKS.md](https://github.com/matteckert/EnumCollections/blob/master/BENCHMARKS.md) for the full speedup matrices and raw BenchmarkDotNet tables. Run the suite locally with:
 
