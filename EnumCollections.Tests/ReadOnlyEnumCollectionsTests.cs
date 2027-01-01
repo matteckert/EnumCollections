@@ -294,6 +294,50 @@ public class ReadOnlyEnumCollectionsTests
         }
 
         [Test]
+        public void ComplementOf_ReadOnlyEnumSet_SmallExact64LargeVeryLargeEmptyAndNull()
+        {
+            Assert.That(() => EnumSet.ComplementOf((ReadOnlyEnumSet<SmallEnum>)null!), Throws.ArgumentNullException);
+            Assert.That(() => EnumSet.ComplementOf((ReadOnlyEnumSet<LargeEnum>)null!), Throws.ArgumentNullException);
+            Assert.That(() => EnumSet.ComplementOf((ReadOnlyEnumSet<EmptyEnum>)null!), Throws.ArgumentNullException);
+
+            // Empty -> AllOf, AllOf -> Empty
+            Assert.That(EnumSet.ComplementOf(EnumSet.NoneOf<SmallEnum>().AsReadOnly()).SetEquals(EnumSet.AllOf<SmallEnum>()), Is.True);
+            Assert.That(EnumSet.ComplementOf(EnumSet.NoneOf<Exact64Enum>().AsReadOnly()).SetEquals(EnumSet.AllOf<Exact64Enum>()), Is.True);
+            Assert.That(EnumSet.ComplementOf(EnumSet.NoneOf<LargeEnum>().AsReadOnly()).SetEquals(EnumSet.AllOf<LargeEnum>()), Is.True);
+            Assert.That(EnumSet.ComplementOf(EnumSet.NoneOf<VeryLargeEnum>().AsReadOnly()).SetEquals(EnumSet.AllOf<VeryLargeEnum>()), Is.True);
+            Assert.That(EnumSet.ComplementOf(EnumSet.NoneOf<EmptyEnum>().AsReadOnly()).SetEquals(EnumSet.AllOf<EmptyEnum>()), Is.True);
+
+            Assert.That(EnumSet.ComplementOf(EnumSet.AllOf<SmallEnum>().AsReadOnly()), Is.Empty);
+            Assert.That(EnumSet.ComplementOf(EnumSet.AllOf<Exact64Enum>().AsReadOnly()), Is.Empty);
+            Assert.That(EnumSet.ComplementOf(EnumSet.AllOf<LargeEnum>().AsReadOnly()), Is.Empty);
+            Assert.That(EnumSet.ComplementOf(EnumSet.AllOf<VeryLargeEnum>().AsReadOnly()), Is.Empty);
+            Assert.That(EnumSet.ComplementOf(EnumSet.AllOf<EmptyEnum>().AsReadOnly()), Is.Empty);
+
+            // Partial sets and detached mutation check
+            var smallBacking = EnumSet.Of(A, B);
+            var smallRo = smallBacking.AsReadOnly();
+            var smallComp = EnumSet.ComplementOf(smallRo);
+            Assert.That(smallComp.SetEquals(EnumSet.Of(C)), Is.True);
+            smallComp.Add(A);
+            Assert.That(smallBacking.SetEquals(EnumSet.Of(A, B)), Is.True);
+            Assert.That(EnumSet.ComplementOf(EnumSet.ComplementOf(smallRo).AsReadOnly()).SetEquals(smallRo), Is.True);
+
+            var exact64Excluded = new[] { Exact64Enum.V00, Exact64Enum.V31, Exact64Enum.V63 };
+            var exact64Ro = EnumSet.Of(exact64Excluded).AsReadOnly();
+            var exact64Comp = EnumSet.ComplementOf(exact64Ro);
+            Assert.That(exact64Comp.SetEquals(Enum.GetValues<Exact64Enum>().Except(exact64Excluded)), Is.True);
+
+            var largeExcluded = new[] { E00, E63, E64, E69 };
+            var largeBacking = EnumSet.Of(largeExcluded);
+            var largeRo = largeBacking.AsReadOnly();
+            var largeComp = EnumSet.ComplementOf(largeRo);
+            Assert.That(largeComp.SetEquals(Enum.GetValues<LargeEnum>().Except(largeExcluded)), Is.True);
+            largeComp.Add(E00);
+            Assert.That(largeBacking.SetEquals(EnumSet.Of(largeExcluded)), Is.True);
+            Assert.That(EnumSet.ComplementOf(EnumSet.ComplementOf(largeRo).AsReadOnly()).SetEquals(largeRo), Is.True);
+        }
+
+        [Test]
         public void Foreach_AllocatesZeroBytes()
         {
             var smallRo = EnumSet.Of(A, B, C).AsReadOnly();
@@ -495,6 +539,46 @@ public class ReadOnlyEnumCollectionsTests
 
             var emptyRo = new EnumMap<EmptyEnum, int>().AsReadOnly();
             Assert.That(emptyRo.IsEmpty, Is.True);
+        }
+
+        [Test]
+        public void ToSmallKeySet_SmallExact64EmptyAndLarge()
+        {
+            var emptySmallRo = new EnumMap<SmallEnum, int>().AsReadOnly();
+            var emptySmallKeys = emptySmallRo.ToSmallKeySet();
+            Assert.That(emptySmallKeys.IsEmpty, Is.True);
+            Assert.That(emptySmallKeys.Count, Is.EqualTo(0));
+
+            var small = new EnumMap<SmallEnum, int> { [A] = 1, [C] = 3 };
+            var smallRo = small.AsReadOnly();
+            var smallKeys = smallRo.ToSmallKeySet();
+            Assert.That(smallKeys, Is.EqualTo(SmallEnumSet.Of(A, C)));
+
+            // Snapshot is detached from subsequent mutations on backing map
+            small.Add(B, 2);
+            small.Remove(A);
+            Assert.That(smallKeys, Is.EqualTo(SmallEnumSet.Of(A, C)));
+
+            var exact64Ro = new EnumMap<Exact64Enum, int>
+            {
+                [Exact64Enum.V00] = 0,
+                [Exact64Enum.V31] = 31,
+                [Exact64Enum.V63] = 63
+            }.AsReadOnly();
+            Assert.That(
+                exact64Ro.ToSmallKeySet(),
+                Is.EqualTo(SmallEnumSet.Of(Exact64Enum.V00, Exact64Enum.V31, Exact64Enum.V63)));
+
+            var emptyRo = new EnumMap<EmptyEnum, int>().AsReadOnly();
+            var emptyKeys = emptyRo.ToSmallKeySet();
+            Assert.That(emptyKeys.IsEmpty, Is.True);
+            Assert.That(emptyKeys.Count, Is.EqualTo(0));
+
+            var largeRo = new EnumMap<LargeEnum, int> { [E00] = 0, [E64] = 64 }.AsReadOnly();
+            Assert.That(() => largeRo.ToSmallKeySet(), Throws.TypeOf<NotSupportedException>());
+
+            var veryLargeRo = new EnumMap<VeryLargeEnum, int>().AsReadOnly();
+            Assert.That(() => veryLargeRo.ToSmallKeySet(), Throws.TypeOf<NotSupportedException>());
         }
 
         [Test]

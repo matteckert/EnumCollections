@@ -251,6 +251,13 @@ public readonly struct SmallEnumSet<T> : IReadOnlySet<T>, IEquatable<SmallEnumSe
         return new(set.Scalar);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static SmallEnumSet<T> FromBits(ulong bits)
+    {
+        ThrowIfTooLarge();
+        return new(bits);
+    }
+
     /// <summary>
     /// Converts this set to a new mutable <see cref="EnumSet{T}"/> in O(1) time.
     /// </summary>

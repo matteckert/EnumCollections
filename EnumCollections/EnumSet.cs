@@ -50,6 +50,19 @@ public static class EnumSet
         EnumSet<T>.ComplementOf(set);
 
     /// <summary>
+    /// Creates an <see cref="EnumSet{T}"/> containing all defined values of <typeparamref name="T"/> that are not in <paramref name="set"/>.
+    /// </summary>
+    /// <typeparam name="T">The enum type of elements in the set.</typeparam>
+    /// <param name="set">The read-only set to complement.</param>
+    /// <returns>A new <see cref="EnumSet{T}"/> containing the complement of <paramref name="set"/>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="set"/> is <see langword="null"/>.</exception>
+    public static EnumSet<T> ComplementOf<T>(ReadOnlyEnumSet<T> set) where T : struct, Enum
+    {
+        ArgumentNullException.ThrowIfNull(set);
+        return EnumSet<T>.ComplementOf(set.Inner);
+    }
+
+    /// <summary>
     /// Creates an <see cref="EnumSet{T}"/> containing all defined values of <typeparamref name="T"/> from <paramref name="from"/> through <paramref name="to"/>, inclusive, in ascending numerical order.
     /// </summary>
     /// <typeparam name="T">The enum type of elements in the set.</typeparam>

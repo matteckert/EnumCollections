@@ -441,6 +441,14 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
     }
 
     /// <summary>
+    /// Creates an immutable <see cref="SmallEnumSet{T}"/> snapshot containing the current keys of the map in O(1) time.
+    /// </summary>
+    /// <returns>A <see cref="SmallEnumSet{T}"/> containing the map's keys.</returns>
+    /// <exception cref="NotSupportedException"><typeparamref name="TKey"/> has more than 64 distinct defined values.</exception>
+    public SmallEnumSet<TKey> ToSmallKeySet() =>
+        SmallEnumSet<TKey>.FromBits(_scalar);
+
+    /// <summary>
     /// Returns a read-only live view over this map.
     /// </summary>
     /// <returns>A <see cref="ReadOnlyEnumMap{TKey, TValue}"/> wrapping this map.</returns>
