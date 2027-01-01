@@ -22,6 +22,9 @@ public static class EnumSet
     public static EnumSet<T> ComplementOf<T>(EnumSet<T> set) where T : struct, Enum =>
         EnumSet<T>.ComplementOf(set);
 
+    public static EnumSet<T> Range<T>(T from, T to) where T : struct, Enum =>
+        EnumSet<T>.Range(from, to);
+
     public static EnumSet<T> Of<T>(params ReadOnlySpan<T> items) where T : struct, Enum =>
         new(items);
 
@@ -902,6 +905,46 @@ public class EnumSet<T> : ISet<T>, IReadOnlySet<T>, IEnumBitmask<T> where T : st
         for (var i = 0; i < lastIndex; i++)
             array[i] = ~source[i];
         array[lastIndex] = ~source[lastIndex] & EnumMetadata<T>.LastBucketMask;
+        return new EnumSet<T>(array);
+    }
+
+    internal static EnumSet<T> Range(T from, T to)
+    {
+        if (!EnumMetadata<T>.TryGetBitPosition(from, out var fromBit))
+            throw new ArgumentOutOfRangeException(nameof(from), from, $"Value '{from}' is not a defined member of enum '{typeof(T).Name}'.");
+
+        if (!EnumMetadata<T>.TryGetBitPosition(to, out var toBit))
+            throw new ArgumentOutOfRangeException(nameof(to), to, $"Value '{to}' is not a defined member of enum '{typeof(T).Name}'.");
+
+        if (fromBit > toBit)
+            throw new ArgumentOutOfRangeException(nameof(from), from, $"Range start '{from}' cannot be greater than range end '{to}'.");
+
+        if (!EnumMetadata<T>.IsLarge)
+        {
+            var count = toBit - fromBit + 1;
+            var mask = (count == 64 ? ulong.MaxValue : (1UL << count) - 1) << fromBit;
+            return new EnumSet<T>(mask);
+        }
+
+        var array = new ulong[EnumMetadata<T>.BucketCount];
+        var startBucket = fromBit >> 6;
+        var endBucket = toBit >> 6;
+        var startOffset = fromBit & 63;
+        var endOffset = toBit & 63;
+
+        if (startBucket == endBucket)
+        {
+            var count = endOffset - startOffset + 1;
+            array[startBucket] = (count == 64 ? ulong.MaxValue : (1UL << count) - 1) << startOffset;
+        }
+        else
+        {
+            array[startBucket] = ulong.MaxValue << startOffset;
+            if (endBucket > startBucket + 1)
+                Array.Fill(array, ulong.MaxValue, startBucket + 1, endBucket - startBucket - 1);
+            array[endBucket] = endOffset == 63 ? ulong.MaxValue : (1UL << (endOffset + 1)) - 1;
+        }
+
         return new EnumSet<T>(array);
     }
 }

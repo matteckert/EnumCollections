@@ -2569,6 +2569,190 @@ public class EnumSetTests
             largeComplement.Add(E00);
             Assert.That(largeOriginal.SetEquals(EnumSet.Of(E00, E68)), Is.True);
         }
+
+        [Test]
+        public void WhenRangeCalledWithSingleElement_ThenContainsOnlyThatElement()
+        {
+            var small = EnumSet.Range(B, B);
+            Assert.That(small.Count, Is.EqualTo(1));
+            Assert.That(small.SetEquals(EnumSet.Of(B)), Is.True);
+            Assert.That(small.ToList(), Is.EqualTo(new[] { B }));
+
+            var exact64First = EnumSet.Range(Exact64Enum.V00, Exact64Enum.V00);
+            Assert.That(exact64First.SetEquals(EnumSet.Of(Exact64Enum.V00)), Is.True);
+
+            var exact64Last = EnumSet.Range(Exact64Enum.V63, Exact64Enum.V63);
+            Assert.That(exact64Last.SetEquals(EnumSet.Of(Exact64Enum.V63)), Is.True);
+
+            var large = EnumSet.Range(E64, E64);
+            Assert.That(large.Count, Is.EqualTo(1));
+            Assert.That(large.SetEquals(EnumSet.Of(E64)), Is.True);
+
+            var veryLarge = EnumSet.Range(VeryLargeEnum.L135, VeryLargeEnum.L135);
+            Assert.That(veryLarge.Count, Is.EqualTo(1));
+            Assert.That(veryLarge.SetEquals(EnumSet.Of(VeryLargeEnum.L135)), Is.True);
+        }
+
+        [Test]
+        public void WhenRangeCalledWithAliasEndpoints_ThenProducesSingleElementSet()
+        {
+            var forward = EnumSet.Range(B, D);
+            var reverse = EnumSet.Range(D, B);
+
+            Assert.That(forward.Count, Is.EqualTo(1));
+            Assert.That(forward.Contains(B), Is.True);
+            Assert.That(forward.Contains(D), Is.True);
+            Assert.That(forward.SetEquals(EnumSet.Of(B)), Is.True);
+            Assert.That(reverse.SetEquals(forward), Is.True);
+
+            var aliasedOver64 = EnumSet.Range(AliasedOver64Enum.M00, AliasedOver64Enum.Alias00);
+            Assert.That(aliasedOver64.Count, Is.EqualTo(1));
+            Assert.That(aliasedOver64.SetEquals(EnumSet.Of(AliasedOver64Enum.M00)), Is.True);
+
+            var withAliasStart = EnumSet.Range(D, A);
+            Assert.That(withAliasStart.SetEquals(EnumSet.Of(B, C, A)), Is.True);
+        }
+
+        [Test]
+        public void WhenRangeCalledForFullWidth_ThenMatchesAllOf()
+        {
+            Assert.That(EnumSet.Range(B, A).SetEquals(EnumSet.AllOf<SmallEnum>()), Is.True);
+            Assert.That(EnumSet.Range(Exact64Enum.V00, Exact64Enum.V63).SetEquals(EnumSet.AllOf<Exact64Enum>()), Is.True);
+            Assert.That(EnumSet.Range(E00, E69).SetEquals(EnumSet.AllOf<LargeEnum>()), Is.True);
+            Assert.That(EnumSet.Range(VeryLargeEnum.L000, VeryLargeEnum.L135).SetEquals(EnumSet.AllOf<VeryLargeEnum>()), Is.True);
+        }
+
+        [Test]
+        public void WhenRangeCalledOnSparseEnum_ThenIncludesOnlyDefinedValuesInRange()
+        {
+            var bc = EnumSet.Range(B, C);
+            Assert.That(bc.Count, Is.EqualTo(2));
+            Assert.That(bc.ToList(), Is.EqualTo(new[] { B, C }));
+
+            var ca = EnumSet.Range(C, A);
+            Assert.That(ca.Count, Is.EqualTo(2));
+            Assert.That(ca.ToList(), Is.EqualTo(new[] { C, A }));
+
+            var ba = EnumSet.Range(B, A);
+            Assert.That(ba.Count, Is.EqualTo(3));
+            Assert.That(ba.ToList(), Is.EqualTo(new[] { B, C, A }));
+        }
+
+        [Test]
+        public void WhenRangeCalledOnNegativeSignedEnum_ThenIncludesValuesInAscendingNumericalOrder()
+        {
+            var all = EnumSet.Range(SignedEnum.NegTwo, SignedEnum.PosTwo);
+            Assert.That(all.Count, Is.EqualTo(5));
+            Assert.That(all.ToList(), Is.EqualTo(new[]
+            {
+                SignedEnum.NegTwo,
+                SignedEnum.NegOne,
+                SignedEnum.Zero,
+                SignedEnum.PosOne,
+                SignedEnum.PosTwo
+            }));
+
+            var acrossZero = EnumSet.Range(SignedEnum.NegOne, SignedEnum.PosOne);
+            Assert.That(acrossZero.Count, Is.EqualTo(3));
+            Assert.That(acrossZero.ToList(), Is.EqualTo(new[]
+            {
+                SignedEnum.NegOne,
+                SignedEnum.Zero,
+                SignedEnum.PosOne
+            }));
+
+            var negativesOnly = EnumSet.Range(SignedEnum.NegTwo, SignedEnum.NegOne);
+            Assert.That(negativesOnly.Count, Is.EqualTo(2));
+            Assert.That(negativesOnly.ToList(), Is.EqualTo(new[]
+            {
+                SignedEnum.NegTwo,
+                SignedEnum.NegOne
+            }));
+        }
+
+        [Test]
+        public void WhenRangeCalledOnVeryLargeEnum_WithinSingleBucket_ThenMatchesExpectedSlice()
+        {
+            var allValues = Enum.GetValues<VeryLargeEnum>();
+
+            var partialBucket0 = EnumSet.Range(VeryLargeEnum.L005, VeryLargeEnum.L020);
+            Assert.That(partialBucket0.ToList(), Is.EqualTo(allValues[5..21]));
+
+            var fullBucket1 = EnumSet.Range(VeryLargeEnum.L064, VeryLargeEnum.L127);
+            Assert.That(fullBucket1.Count, Is.EqualTo(64));
+            Assert.That(fullBucket1.ToList(), Is.EqualTo(allValues[64..128]));
+
+            var lastBucket = EnumSet.Range(VeryLargeEnum.L128, VeryLargeEnum.L135);
+            Assert.That(lastBucket.Count, Is.EqualTo(8));
+            Assert.That(lastBucket.ToList(), Is.EqualTo(allValues[128..136]));
+        }
+
+        [Test]
+        public void WhenRangeCalledOnVeryLargeEnum_AcrossTwoBuckets_ThenMatchesExpectedSlice()
+        {
+            var allValues = Enum.GetValues<VeryLargeEnum>();
+
+            var across0And1 = EnumSet.Range(VeryLargeEnum.L060, VeryLargeEnum.L070);
+            Assert.That(across0And1.ToList(), Is.EqualTo(allValues[60..71]));
+
+            var boundaryOnly = EnumSet.Range(VeryLargeEnum.L063, VeryLargeEnum.L064);
+            Assert.That(boundaryOnly.ToList(), Is.EqualTo(allValues[63..65]));
+
+            var endingAtBucketBoundary = EnumSet.Range(VeryLargeEnum.L000, VeryLargeEnum.L127);
+            Assert.That(endingAtBucketBoundary.Count, Is.EqualTo(128));
+            Assert.That(endingAtBucketBoundary.ToList(), Is.EqualTo(allValues[0..128]));
+
+            var startingAtBucketBoundary = EnumSet.Range(VeryLargeEnum.L064, VeryLargeEnum.L128);
+            Assert.That(startingAtBucketBoundary.Count, Is.EqualTo(65));
+            Assert.That(startingAtBucketBoundary.ToList(), Is.EqualTo(allValues[64..129]));
+        }
+
+        [Test]
+        public void WhenRangeCalledOnVeryLargeEnum_AcrossThreeBuckets_ThenMatchesExpectedSlice()
+        {
+            var allValues = Enum.GetValues<VeryLargeEnum>();
+
+            var acrossThree = EnumSet.Range(VeryLargeEnum.L010, VeryLargeEnum.L132);
+            Assert.That(acrossThree.Count, Is.EqualTo(123));
+            Assert.That(acrossThree.ToList(), Is.EqualTo(allValues[10..133]));
+        }
+
+        [Test]
+        public void WhenRangeCalledWithUndefinedOrInvertedEndpoints_ThenThrowsArgumentOutOfRangeException()
+        {
+            var exUndefinedFrom = Assert.Throws<ArgumentOutOfRangeException>(() => EnumSet.Range((SmallEnum)42, A));
+            Assert.That(exUndefinedFrom!.ParamName, Is.EqualTo("from"));
+
+            var exUndefinedTo = Assert.Throws<ArgumentOutOfRangeException>(() => EnumSet.Range(B, (SmallEnum)42));
+            Assert.That(exUndefinedTo!.ParamName, Is.EqualTo("to"));
+
+            var exInvertedSmall = Assert.Throws<ArgumentOutOfRangeException>(() => EnumSet.Range(A, B));
+            Assert.That(exInvertedSmall!.ParamName, Is.EqualTo("from"));
+
+            var exInvertedSigned = Assert.Throws<ArgumentOutOfRangeException>(() => EnumSet.Range(SignedEnum.PosOne, SignedEnum.NegOne));
+            Assert.That(exInvertedSigned!.ParamName, Is.EqualTo("from"));
+
+            var exUndefinedLargeFrom = Assert.Throws<ArgumentOutOfRangeException>(() => EnumSet.Range((LargeEnum)(-1), E69));
+            Assert.That(exUndefinedLargeFrom!.ParamName, Is.EqualTo("from"));
+
+            var exUndefinedLargeTo = Assert.Throws<ArgumentOutOfRangeException>(() => EnumSet.Range(E00, (LargeEnum)999));
+            Assert.That(exUndefinedLargeTo!.ParamName, Is.EqualTo("to"));
+
+            var exInvertedLarge = Assert.Throws<ArgumentOutOfRangeException>(() => EnumSet.Range(E64, E63));
+            Assert.That(exInvertedLarge!.ParamName, Is.EqualTo("from"));
+
+            var exEmptyEnum = Assert.Throws<ArgumentOutOfRangeException>(() => EnumSet.Range((EmptyEnum)0, (EmptyEnum)0));
+            Assert.That(exEmptyEnum!.ParamName, Is.EqualTo("from"));
+        }
+    }
+
+    public enum SignedEnum
+    {
+        NegTwo = -2,
+        NegOne = -1,
+        Zero = 0,
+        PosOne = 1,
+        PosTwo = 2
     }
 
     public enum EmptyEnum

@@ -23,16 +23,17 @@ dotnet add package EnumCollections
 
 - Performance characteristics are similar to [Java's EnumSet](http://docs.oracle.com/javase/7/docs/api/java/util/EnumSet.html).
 - More efficient with `Enum` types that have less than or equal to 64 values.
-- Static factory methods similar to the Java version are provided: `EnumSet.Of(...)`, `EnumSet.NoneOf<T>()`, `EnumSet.AllOf<T>()`, and `EnumSet.ComplementOf(set)`.
+- Static factory methods similar to the Java version are provided: `EnumSet.Of(...)`, `EnumSet.NoneOf<T>()`, `EnumSet.AllOf<T>()`, `EnumSet.ComplementOf(set)`, and `EnumSet.Range(from, to)`.
 - Supports C# collection expressions: `EnumSet<Bird> birds = [Bird.Stork, Bird.Puffin];`
 
 #### Factory Methods
 
 ```csharp
-var empty = EnumSet.NoneOf<Bird>();               // {}
-var all = EnumSet.AllOf<Bird>();                  // { BlueJay, Stork, Puffin, Chicken }
-var some = EnumSet.Of(Bird.BlueJay, Bird.Stork);  // { BlueJay, Stork }
-var rest = EnumSet.ComplementOf(some);            // { Puffin, Chicken }
+var empty = EnumSet.NoneOf<Bird>();                 // {}
+var all = EnumSet.AllOf<Bird>();                    // { BlueJay, Stork, Puffin, Chicken }
+var some = EnumSet.Of(Bird.BlueJay, Bird.Stork);    // { BlueJay, Stork }
+var rest = EnumSet.ComplementOf(some);              // { Puffin, Chicken }
+var range = EnumSet.Range(Bird.Stork, Bird.Puffin); // { Stork, Puffin }
 ```
 
 #### Notes
