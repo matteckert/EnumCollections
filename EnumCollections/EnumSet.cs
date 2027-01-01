@@ -1,8 +1,10 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 
 namespace EnumCollections;
 
@@ -36,6 +38,8 @@ internal interface IEnumBitmask<T> where T : struct, Enum
 [CollectionBuilder(typeof(EnumSet), nameof(EnumSet.Create))]
 public class EnumSet<T> : ISet<T>, IReadOnlySet<T>, IEnumBitmask<T> where T : struct, Enum
 {
+    private const int MaxStackAllocBuckets = 128;
+
     private ulong _scalar;
     private readonly ulong[]? _array;
 
@@ -108,8 +112,7 @@ public class EnumSet<T> : ISet<T>, IReadOnlySet<T>, IEnumBitmask<T> where T : st
 
     public bool Add(T item)
     {
-        if (!EnumMetadata<T>.TryGetBitPosition(item, out var bit))
-            throw new ArgumentOutOfRangeException(nameof(item), item, $"Value '{item}' is not a defined member of enum '{typeof(T).Name}'.");
+        var bit = GetBitPositionOrThrow(item);
 
         if (!EnumMetadata<T>.IsLarge)
         {
@@ -175,101 +178,170 @@ public class EnumSet<T> : ISet<T>, IReadOnlySet<T>, IEnumBitmask<T> where T : st
             array[arrayIndex++] = e;
     }
 
-    public bool SetEquals(IEnumerable<T> other)
-    {
-        var otherMask = BitmaskFrom(other);
-        return BitmaskEquals(_scalar, _array, otherMask.Scalar, otherMask.Buckets);
-    }
+    public bool SetEquals(IEnumerable<T> other) =>
+        BitmaskSetEquals(_scalar, _array, other);
 
     public void UnionWith(IEnumerable<T> other)
     {
-        var otherMask = BitmaskFrom(other);
+        ArgumentNullException.ThrowIfNull(other);
 
-        if (!EnumMetadata<T>.IsLarge)
+        if (ReferenceEquals(other, this))
+            return;
+
+        if (other is IEnumBitmask<T> otherMask)
         {
-            _scalar |= otherMask.Scalar;
+            if (!EnumMetadata<T>.IsLarge)
+            {
+                _scalar |= otherMask.Scalar;
+                return;
+            }
+
+            var otherArray = otherMask.Buckets!;
+            for (var i = 0; i < _array!.Length; i++)
+                _array[i] |= otherArray[i];
             return;
         }
 
-        var otherArray = otherMask.Buckets!;
-        for (var i = 0; i < _array!.Length; i++)
-            _array[i] |= otherArray[i];
+        if (TryGetSpan(other, out var span))
+        {
+            foreach (var item in span)
+                Add(item);
+        }
+        else
+        {
+            foreach (var item in other)
+                Add(item);
+        }
     }
 
     public void IntersectWith(IEnumerable<T> other)
     {
-        var otherMask = BitmaskFrom(other);
+        ArgumentNullException.ThrowIfNull(other);
 
-        if (!EnumMetadata<T>.IsLarge)
+        if (ReferenceEquals(other, this) || IsBitmaskEmpty(_scalar, _array))
+            return;
+
+        if (other is IEnumBitmask<T> otherMask)
         {
-            _scalar &= otherMask.Scalar;
+            if (!EnumMetadata<T>.IsLarge)
+            {
+                _scalar &= otherMask.Scalar;
+                return;
+            }
+
+            var otherArray = otherMask.Buckets!;
+            for (var i = 0; i < _array!.Length; i++)
+                _array[i] &= otherArray[i];
             return;
         }
 
-        var otherArray = otherMask.Buckets!;
+        if (!EnumMetadata<T>.IsLarge)
+        {
+            _scalar &= AccumulateDefinedMask(other);
+            return;
+        }
+
+        Span<ulong> scratch = EnumMetadata<T>.BucketCount <= MaxStackAllocBuckets
+            ? stackalloc ulong[EnumMetadata<T>.BucketCount]
+            : new ulong[EnumMetadata<T>.BucketCount];
+        AccumulateDefinedMask(other, scratch);
+
         for (var i = 0; i < _array!.Length; i++)
-            _array[i] &= otherArray[i];
+            _array[i] &= scratch[i];
     }
 
     public void ExceptWith(IEnumerable<T> other)
     {
-        var otherMask = BitmaskFrom(other);
+        ArgumentNullException.ThrowIfNull(other);
 
-        if (!EnumMetadata<T>.IsLarge)
+        if (ReferenceEquals(other, this))
         {
-            _scalar &= ~otherMask.Scalar;
+            Clear();
             return;
         }
 
-        var otherArray = otherMask.Buckets!;
-        for (var i = 0; i < _array!.Length; i++)
-            _array[i] &= ~otherArray[i];
+        if (other is IEnumBitmask<T> otherMask)
+        {
+            if (!EnumMetadata<T>.IsLarge)
+            {
+                _scalar &= ~otherMask.Scalar;
+                return;
+            }
+
+            var otherArray = otherMask.Buckets!;
+            for (var i = 0; i < _array!.Length; i++)
+                _array[i] &= ~otherArray[i];
+            return;
+        }
+
+        if (IsBitmaskEmpty(_scalar, _array))
+            return;
+
+        if (TryGetSpan(other, out var span))
+        {
+            foreach (var item in span)
+                ClearIfDefined(item);
+        }
+        else
+        {
+            foreach (var item in other)
+                ClearIfDefined(item);
+        }
     }
 
     public void SymmetricExceptWith(IEnumerable<T> other)
     {
-        var otherMask = BitmaskFrom(other);
+        ArgumentNullException.ThrowIfNull(other);
 
-        if (!EnumMetadata<T>.IsLarge)
+        if (ReferenceEquals(other, this))
         {
-            _scalar ^= otherMask.Scalar;
+            Clear();
             return;
         }
 
-        var otherArray = otherMask.Buckets!;
+        if (other is IEnumBitmask<T> otherMask)
+        {
+            if (!EnumMetadata<T>.IsLarge)
+            {
+                _scalar ^= otherMask.Scalar;
+                return;
+            }
+
+            var otherArray = otherMask.Buckets!;
+            for (var i = 0; i < _array!.Length; i++)
+                _array[i] ^= otherArray[i];
+            return;
+        }
+
+        if (!EnumMetadata<T>.IsLarge)
+        {
+            _scalar ^= AccumulateValidatedMask(other);
+            return;
+        }
+
+        Span<ulong> scratch = EnumMetadata<T>.BucketCount <= MaxStackAllocBuckets
+            ? stackalloc ulong[EnumMetadata<T>.BucketCount]
+            : new ulong[EnumMetadata<T>.BucketCount];
+        AccumulateValidatedMask(other, scratch);
+
         for (var i = 0; i < _array!.Length; i++)
-            _array[i] ^= otherArray[i];
+            _array[i] ^= scratch[i];
     }
 
-    public bool Overlaps(IEnumerable<T> other)
-    {
-        var otherMask = BitmaskFrom(other);
-        return BitmaskOverlaps(_scalar, _array, otherMask.Scalar, otherMask.Buckets);
-    }
+    public bool Overlaps(IEnumerable<T> other) =>
+        BitmaskOverlaps(_scalar, _array, other);
 
-    public bool IsSubsetOf(IEnumerable<T> other)
-    {
-        var otherMask = BitmaskFrom(other);
-        return BitmaskIsSubset(_scalar, _array, otherMask.Scalar, otherMask.Buckets);
-    }
+    public bool IsSubsetOf(IEnumerable<T> other) =>
+        BitmaskIsSubsetOf(_scalar, _array, other);
 
-    public bool IsProperSubsetOf(IEnumerable<T> other)
-    {
-        var otherMask = BitmaskFrom(other);
-        return BitmaskIsProperSubset(_scalar, _array, otherMask.Scalar, otherMask.Buckets);
-    }
+    public bool IsProperSubsetOf(IEnumerable<T> other) =>
+        BitmaskIsProperSubsetOf(_scalar, _array, other);
 
-    public bool IsSupersetOf(IEnumerable<T> other)
-    {
-        var otherMask = BitmaskFrom(other);
-        return BitmaskIsSubset(otherMask.Scalar, otherMask.Buckets, _scalar, _array);
-    }
+    public bool IsSupersetOf(IEnumerable<T> other) =>
+        BitmaskIsSupersetOf(_scalar, _array, other);
 
-    public bool IsProperSupersetOf(IEnumerable<T> other)
-    {
-        var otherMask = BitmaskFrom(other);
-        return BitmaskIsProperSubset(otherMask.Scalar, otherMask.Buckets, _scalar, _array);
-    }
+    public bool IsProperSupersetOf(IEnumerable<T> other) =>
+        BitmaskIsProperSupersetOf(_scalar, _array, other);
 
     public Enumerator GetEnumerator() =>
         new(this);
@@ -343,6 +415,415 @@ public class EnumSet<T> : ISet<T>, IReadOnlySet<T>, IEnumBitmask<T> where T : st
         }
 
         public readonly void Dispose() { }
+    }
+
+    internal static bool BitmaskSetEquals(ulong scalar, ulong[]? array, IEnumerable<T> other)
+    {
+        ArgumentNullException.ThrowIfNull(other);
+
+        if (other is IEnumBitmask<T> otherMask)
+            return BitmaskEquals(scalar, array, otherMask.Scalar, otherMask.Buckets);
+
+        if (!EnumMetadata<T>.IsLarge)
+            return TryMatchSubset(scalar, other, out var matched) && matched == scalar;
+
+        Span<ulong> matchedBuckets = EnumMetadata<T>.BucketCount <= MaxStackAllocBuckets
+            ? stackalloc ulong[EnumMetadata<T>.BucketCount]
+            : new ulong[EnumMetadata<T>.BucketCount];
+
+        return TryMatchSubset(array!, other, matchedBuckets) && BitmaskEquals(array!, matchedBuckets);
+    }
+
+    internal static bool BitmaskOverlaps(ulong scalar, ulong[]? array, IEnumerable<T> other)
+    {
+        ArgumentNullException.ThrowIfNull(other);
+
+        if (other is IEnumBitmask<T> otherMask)
+            return BitmaskOverlaps(scalar, array, otherMask.Scalar, otherMask.Buckets);
+
+        if (IsBitmaskEmpty(scalar, array))
+            return false;
+
+        if (TryGetSpan(other, out var span))
+        {
+            foreach (var item in span)
+                if (ContainsItem(scalar, array, item))
+                    return true;
+            return false;
+        }
+
+        foreach (var item in other)
+            if (ContainsItem(scalar, array, item))
+                return true;
+        return false;
+    }
+
+    internal static bool BitmaskIsSubsetOf(ulong scalar, ulong[]? array, IEnumerable<T> other)
+    {
+        ArgumentNullException.ThrowIfNull(other);
+
+        if (other is IEnumBitmask<T> otherMask)
+            return BitmaskIsSubset(scalar, array, otherMask.Scalar, otherMask.Buckets);
+
+        if (IsBitmaskEmpty(scalar, array))
+            return true;
+
+        if (!EnumMetadata<T>.IsLarge)
+            return (scalar & ~AccumulateDefinedMask(other)) == 0;
+
+        Span<ulong> scratch = EnumMetadata<T>.BucketCount <= MaxStackAllocBuckets
+            ? stackalloc ulong[EnumMetadata<T>.BucketCount]
+            : new ulong[EnumMetadata<T>.BucketCount];
+        AccumulateDefinedMask(other, scratch);
+
+        for (var i = 0; i < array!.Length; i++)
+            if ((array[i] & ~scratch[i]) != 0)
+                return false;
+        return true;
+    }
+
+    internal static bool BitmaskIsProperSubsetOf(ulong scalar, ulong[]? array, IEnumerable<T> other)
+    {
+        ArgumentNullException.ThrowIfNull(other);
+
+        if (other is IEnumBitmask<T> otherMask)
+            return BitmaskIsProperSubset(scalar, array, otherMask.Scalar, otherMask.Buckets);
+
+        if (!EnumMetadata<T>.IsLarge)
+        {
+            var matched = 0UL;
+            var hasUnfound = false;
+
+            if (TryGetSpan(other, out var span))
+            {
+                foreach (var item in span)
+                {
+                    if (!EnumMetadata<T>.TryGetBitPosition(item, out var bit))
+                    {
+                        hasUnfound = true;
+                        continue;
+                    }
+
+                    var mask = 1UL << bit;
+                    if ((scalar & mask) != 0)
+                        matched |= mask;
+                    else
+                        hasUnfound = true;
+                }
+            }
+            else
+            {
+                foreach (var item in other)
+                {
+                    if (!EnumMetadata<T>.TryGetBitPosition(item, out var bit))
+                    {
+                        hasUnfound = true;
+                        continue;
+                    }
+
+                    var mask = 1UL << bit;
+                    if ((scalar & mask) != 0)
+                        matched |= mask;
+                    else
+                        hasUnfound = true;
+                }
+            }
+
+            return hasUnfound && matched == scalar;
+        }
+
+        Span<ulong> matchedBuckets = EnumMetadata<T>.BucketCount <= MaxStackAllocBuckets
+            ? stackalloc ulong[EnumMetadata<T>.BucketCount]
+            : new ulong[EnumMetadata<T>.BucketCount];
+        var foundUnfound = false;
+
+        if (TryGetSpan(other, out var largeSpan))
+        {
+            foreach (var item in largeSpan)
+            {
+                if (!EnumMetadata<T>.TryGetBitPosition(item, out var bit))
+                {
+                    foundUnfound = true;
+                    continue;
+                }
+
+                var bucket = bit >> 6;
+                var mask = 1UL << bit;
+                if ((array![bucket] & mask) != 0)
+                    matchedBuckets[bucket] |= mask;
+                else
+                    foundUnfound = true;
+            }
+        }
+        else
+        {
+            foreach (var item in other)
+            {
+                if (!EnumMetadata<T>.TryGetBitPosition(item, out var bit))
+                {
+                    foundUnfound = true;
+                    continue;
+                }
+
+                var bucket = bit >> 6;
+                var mask = 1UL << bit;
+                if ((array![bucket] & mask) != 0)
+                    matchedBuckets[bucket] |= mask;
+                else
+                    foundUnfound = true;
+            }
+        }
+
+        return foundUnfound && BitmaskEquals(array!, matchedBuckets);
+    }
+
+    internal static bool BitmaskIsSupersetOf(ulong scalar, ulong[]? array, IEnumerable<T> other)
+    {
+        ArgumentNullException.ThrowIfNull(other);
+
+        if (other is IEnumBitmask<T> otherMask)
+            return BitmaskIsSubset(otherMask.Scalar, otherMask.Buckets, scalar, array);
+
+        if (TryGetSpan(other, out var span))
+        {
+            foreach (var item in span)
+                if (!ContainsItem(scalar, array, item))
+                    return false;
+            return true;
+        }
+
+        foreach (var item in other)
+            if (!ContainsItem(scalar, array, item))
+                return false;
+        return true;
+    }
+
+    internal static bool BitmaskIsProperSupersetOf(ulong scalar, ulong[]? array, IEnumerable<T> other)
+    {
+        ArgumentNullException.ThrowIfNull(other);
+
+        if (other is IEnumBitmask<T> otherMask)
+            return BitmaskIsProperSubset(otherMask.Scalar, otherMask.Buckets, scalar, array);
+
+        if (IsBitmaskEmpty(scalar, array))
+            return false;
+
+        if (!EnumMetadata<T>.IsLarge)
+            return TryMatchSubset(scalar, other, out var matched) && matched != scalar;
+
+        Span<ulong> matchedBuckets = EnumMetadata<T>.BucketCount <= MaxStackAllocBuckets
+            ? stackalloc ulong[EnumMetadata<T>.BucketCount]
+            : new ulong[EnumMetadata<T>.BucketCount];
+
+        return TryMatchSubset(array!, other, matchedBuckets) && !BitmaskEquals(array!, matchedBuckets);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void ClearIfDefined(T item)
+    {
+        if (!EnumMetadata<T>.TryGetBitPosition(item, out var bit))
+            return;
+
+        if (!EnumMetadata<T>.IsLarge)
+            _scalar &= ~(1UL << bit);
+        else
+            _array![bit >> 6] &= ~(1UL << bit);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static int GetBitPositionOrThrow(T item)
+    {
+        if (!EnumMetadata<T>.TryGetBitPosition(item, out var bit))
+            ThrowUndefinedEnumValue(item);
+        return bit;
+    }
+
+    [DoesNotReturn]
+    private static void ThrowUndefinedEnumValue(T item) =>
+        throw new ArgumentOutOfRangeException(nameof(item), item, $"Value '{item}' is not a defined member of enum '{typeof(T).Name}'.");
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool TryGetSpan(IEnumerable<T> other, out ReadOnlySpan<T> span)
+    {
+        if (other is T[] array)
+        {
+            span = array;
+            return true;
+        }
+
+        if (other is List<T> list)
+        {
+            span = CollectionsMarshal.AsSpan(list);
+            return true;
+        }
+
+        span = default;
+        return false;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool ContainsItem(ulong scalar, ulong[]? array, T item)
+    {
+        if (!EnumMetadata<T>.TryGetBitPosition(item, out var bit))
+            return false;
+
+        return !EnumMetadata<T>.IsLarge
+            ? (scalar & (1UL << bit)) != 0
+            : (array![bit >> 6] & (1UL << bit)) != 0;
+    }
+
+    private static bool IsBitmaskEmpty(ulong scalar, ulong[]? array)
+    {
+        if (!EnumMetadata<T>.IsLarge)
+            return scalar == 0;
+
+        foreach (var bucket in array!)
+            if (bucket != 0)
+                return false;
+        return true;
+    }
+
+    private static bool BitmaskEquals(ulong[] aArray, ReadOnlySpan<ulong> bSpan)
+    {
+        for (var i = 0; i < aArray.Length; i++)
+            if (aArray[i] != bSpan[i])
+                return false;
+        return true;
+    }
+
+    private static ulong AccumulateDefinedMask(IEnumerable<T> other)
+    {
+        var mask = 0UL;
+        if (TryGetSpan(other, out var span))
+        {
+            foreach (var item in span)
+                if (EnumMetadata<T>.TryGetBitPosition(item, out var bit))
+                    mask |= 1UL << bit;
+        }
+        else
+        {
+            foreach (var item in other)
+                if (EnumMetadata<T>.TryGetBitPosition(item, out var bit))
+                    mask |= 1UL << bit;
+        }
+
+        return mask;
+    }
+
+    private static void AccumulateDefinedMask(IEnumerable<T> other, Span<ulong> mask)
+    {
+        if (TryGetSpan(other, out var span))
+        {
+            foreach (var item in span)
+                if (EnumMetadata<T>.TryGetBitPosition(item, out var bit))
+                    mask[bit >> 6] |= 1UL << bit;
+        }
+        else
+        {
+            foreach (var item in other)
+                if (EnumMetadata<T>.TryGetBitPosition(item, out var bit))
+                    mask[bit >> 6] |= 1UL << bit;
+        }
+    }
+
+    private static ulong AccumulateValidatedMask(IEnumerable<T> other)
+    {
+        var mask = 0UL;
+        if (TryGetSpan(other, out var span))
+        {
+            foreach (var item in span)
+                mask |= 1UL << GetBitPositionOrThrow(item);
+        }
+        else
+        {
+            foreach (var item in other)
+                mask |= 1UL << GetBitPositionOrThrow(item);
+        }
+
+        return mask;
+    }
+
+    private static void AccumulateValidatedMask(IEnumerable<T> other, Span<ulong> mask)
+    {
+        if (TryGetSpan(other, out var span))
+        {
+            foreach (var item in span)
+            {
+                var bit = GetBitPositionOrThrow(item);
+                mask[bit >> 6] |= 1UL << bit;
+            }
+        }
+        else
+        {
+            foreach (var item in other)
+            {
+                var bit = GetBitPositionOrThrow(item);
+                mask[bit >> 6] |= 1UL << bit;
+            }
+        }
+    }
+
+    private static bool TryMatchSubset(ulong scalar, IEnumerable<T> other, out ulong matched)
+    {
+        matched = 0UL;
+        if (TryGetSpan(other, out var span))
+        {
+            foreach (var item in span)
+            {
+                if (!EnumMetadata<T>.TryGetBitPosition(item, out var bit))
+                    return false;
+                var mask = 1UL << bit;
+                if ((scalar & mask) == 0)
+                    return false;
+                matched |= mask;
+            }
+
+            return true;
+        }
+
+        foreach (var item in other)
+        {
+            if (!EnumMetadata<T>.TryGetBitPosition(item, out var bit))
+                return false;
+            var mask = 1UL << bit;
+            if ((scalar & mask) == 0)
+                return false;
+            matched |= mask;
+        }
+
+        return true;
+    }
+
+    private static bool TryMatchSubset(ulong[] array, IEnumerable<T> other, Span<ulong> matched)
+    {
+        if (TryGetSpan(other, out var span))
+        {
+            foreach (var item in span)
+            {
+                if (!EnumMetadata<T>.TryGetBitPosition(item, out var bit))
+                    return false;
+                var bucket = bit >> 6;
+                var mask = 1UL << bit;
+                if ((array[bucket] & mask) == 0)
+                    return false;
+                matched[bucket] |= mask;
+            }
+
+            return true;
+        }
+
+        foreach (var item in other)
+        {
+            if (!EnumMetadata<T>.TryGetBitPosition(item, out var bit))
+                return false;
+            var bucket = bit >> 6;
+            var mask = 1UL << bit;
+            if ((array[bucket] & mask) == 0)
+                return false;
+            matched[bucket] |= mask;
+        }
+
+        return true;
     }
 
     internal static bool BitmaskEquals(ulong aScalar, ulong[]? aArray, ulong bScalar, ulong[]? bArray)
@@ -422,11 +903,5 @@ public class EnumSet<T> : ISet<T>, IReadOnlySet<T>, IEnumBitmask<T> where T : st
             array[i] = ~source[i];
         array[lastIndex] = ~source[lastIndex] & EnumMetadata<T>.LastBucketMask;
         return new EnumSet<T>(array);
-    }
-
-    internal static IEnumBitmask<T> BitmaskFrom(IEnumerable<T> other)
-    {
-        ArgumentNullException.ThrowIfNull(other);
-        return other as IEnumBitmask<T> ?? new EnumSet<T>(other);
     }
 }
