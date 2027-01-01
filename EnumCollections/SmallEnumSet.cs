@@ -677,6 +677,17 @@ public readonly struct SmallEnumSet<T> : IReadOnlySet<T>, IEquatable<SmallEnumSe
     }
 
     /// <summary>
+    /// Returns a string representation of the set in ascending numerical order, formatted as <c>"[]"</c> when empty or <c>"[Item1, Item2]"</c> when non-empty.
+    /// </summary>
+    /// <returns>A bracketed, comma-separated string of the enum member names in the set.</returns>
+    /// <exception cref="NotSupportedException"><typeparamref name="T"/> has more than 64 distinct defined values.</exception>
+    public override string ToString()
+    {
+        ThrowIfTooLarge();
+        return EnumSet<T>.FormatScalar(_bits);
+    }
+
+    /// <summary>
     /// Determines whether two <see cref="SmallEnumSet{T}"/> instances contain the same elements.
     /// </summary>
     /// <param name="left">The first set to compare.</param>

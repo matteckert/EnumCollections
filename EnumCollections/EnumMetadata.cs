@@ -145,3 +145,17 @@ internal static class EnumMetadata<T> where T : struct, Enum
         throw new NotSupportedException($"Unsupported enum underlying type '{typeof(T).GetEnumUnderlyingType()}'.");
     }
 }
+
+internal static class EnumNameCache<T> where T : struct, Enum
+{
+    internal static readonly string[] Names = CreateNames();
+
+    private static string[] CreateNames()
+    {
+        var values = EnumMetadata<T>.Values;
+        var names = new string[values.Length];
+        for (var i = 0; i < values.Length; i++)
+            names[i] = values[i].ToString();
+        return names;
+    }
+}

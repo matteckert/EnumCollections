@@ -496,12 +496,56 @@ public class SmallEnumSetTests
         Assert.That(() => def.Equals(def), Throws.TypeOf<NotSupportedException>());
         Assert.That(() => def.Equals((object?)null), Throws.TypeOf<NotSupportedException>());
         Assert.That(() => def.GetHashCode(), Throws.TypeOf<NotSupportedException>());
+        Assert.That(() => def.ToString(), Throws.TypeOf<NotSupportedException>());
         var def2 = default(SmallEnumSet<LargeEnum>);
         Assert.That(() => def == def2, Throws.TypeOf<NotSupportedException>());
         Assert.That(() => def != def2, Throws.TypeOf<NotSupportedException>());
         Assert.That(() => def.GetEnumerator(), Throws.TypeOf<NotSupportedException>());
         Assert.That(() => ((IEnumerable<LargeEnum>)def).GetEnumerator(), Throws.TypeOf<NotSupportedException>());
         Assert.That(() => ((IEnumerable)def).GetEnumerator(), Throws.TypeOf<NotSupportedException>());
+    }
+
+    private sealed record SmallEnumRecord(string Name, SmallEnumSet<SmallEnum> Tags);
+
+    [Test]
+    public void ToString_FormatsEmptySingleMultipleAscendingAliasAndRecord()
+    {
+        var emptyDefault = default(SmallEnumSet<SmallEnum>);
+        var emptyStatic = SmallEnumSet<SmallEnum>.Empty;
+        var emptyEnum = SmallEnumSet<EmptyEnum>.Empty;
+
+        Assert.That(emptyDefault.ToString(), Is.EqualTo("[]"));
+        Assert.That(emptyStatic.ToString(), Is.EqualTo("[]"));
+        Assert.That(emptyEnum.ToString(), Is.EqualTo("[]"));
+        Assert.That(ReferenceEquals(emptyDefault.ToString(), "[]"), Is.True);
+
+        // Single element
+        Assert.That(SmallEnumSet.Of(A).ToString(), Is.EqualTo("[A]"));
+        Assert.That(SmallEnumSet.Of(B).ToString(), Is.EqualTo($"[{B}]"));
+
+        // Multi-element in ascending numerical order regardless of insertion order
+        Assert.That(SmallEnumSet.Of(A, C, B).ToString(), Is.EqualTo($"[{B}, C, A]"));
+
+        // Alias deduplication (D == B == 1)
+        Assert.That(SmallEnumSet.Of(B, D).ToString(), Is.EqualTo($"[{B}]"));
+        Assert.That(SmallEnumSet.Of(A, D).ToString(), Is.EqualTo($"[{B}, A]"));
+
+        // Signed negative and positive values in ascending order
+        Assert.That(
+            SmallEnumSet.Of(SignedEnum.PosTwo, SignedEnum.NegTwo, SignedEnum.Zero).ToString(),
+            Is.EqualTo("[NegTwo, Zero, PosTwo]"));
+
+        // 64-element boundary (bit 0 and bit 63)
+        Assert.That(
+            SmallEnumSet.Of(Exact64Enum.V63, Exact64Enum.V00).ToString(),
+            Is.EqualTo("[V00, V63]"));
+
+        // Synthesized record.ToString() formatting
+        var populatedRecord = new SmallEnumRecord("birds", [A, B]);
+        Assert.That(populatedRecord.ToString(), Is.EqualTo($"SmallEnumRecord {{ Name = birds, Tags = [{B}, A] }}"));
+
+        var emptyRecord = new SmallEnumRecord("none", []);
+        Assert.That(emptyRecord.ToString(), Is.EqualTo("SmallEnumRecord { Name = none, Tags = [] }"));
     }
 
     [Test]

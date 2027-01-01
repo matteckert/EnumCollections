@@ -122,6 +122,13 @@ public sealed class ReadOnlyEnumSet<T> : IReadOnlySet<T>, ISet<T>, IEnumBitmask<
         _set.IsProperSupersetOf(other);
 
     /// <summary>
+    /// Returns a string representation of the set in ascending numerical order, formatted as <c>"[]"</c> when empty or <c>"[Item1, Item2]"</c> when non-empty.
+    /// </summary>
+    /// <returns>A bracketed, comma-separated string of the enum member names in the set.</returns>
+    public override string ToString() =>
+        _set.ToString();
+
+    /// <summary>
     /// Returns a value-type enumerator that iterates through the set in ascending numerical order of the enum's underlying values.
     /// </summary>
     /// <returns>An <see cref="EnumSet{T}.Enumerator"/> for this set.</returns>

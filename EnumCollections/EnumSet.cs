@@ -668,6 +668,15 @@ public class EnumSet<T> : ISet<T>, IReadOnlySet<T>, IEnumBitmask<T> where T : st
         SmallEnumSet<T>.FromEnumSet(this);
 
     /// <summary>
+    /// Returns a string representation of the set in ascending numerical order, formatted as <c>"[]"</c> when empty or <c>"[Item1, Item2]"</c> when non-empty.
+    /// </summary>
+    /// <returns>A bracketed, comma-separated string of the enum member names in the set.</returns>
+    public override string ToString() =>
+        !EnumMetadata<T>.IsLarge
+            ? FormatScalar(_scalar)
+            : FormatLarge(_array!);
+
+    /// <summary>
     /// Returns a value-type enumerator that iterates through the set in ascending numerical order of the enum's underlying values.
     /// </summary>
     /// <returns>An <see cref="Enumerator"/> for this set.</returns>
@@ -773,6 +782,104 @@ public class EnumSet<T> : ISet<T>, IReadOnlySet<T>, IEnumBitmask<T> where T : st
         /// Releases resources used by the enumerator. This method is a no-op.
         /// </summary>
         public readonly void Dispose() { }
+    }
+
+    internal static string FormatScalar(ulong scalar)
+    {
+        if (scalar == 0)
+            return "[]";
+
+        var names = EnumNameCache<T>.Names;
+        var length = 2; // '[' and ']'
+        var count = 0;
+        var remaining = scalar;
+        while (remaining != 0)
+        {
+            var bit = BitOperations.TrailingZeroCount(remaining);
+            remaining &= remaining - 1;
+            length += names[bit].Length;
+            count++;
+        }
+
+        length += (count - 1) * 2; // ", " separators
+
+        return string.Create(length, scalar, static (span, bits) =>
+        {
+            var names = EnumNameCache<T>.Names;
+            span[0] = '[';
+            var pos = 1;
+            var first = true;
+            while (bits != 0)
+            {
+                if (!first)
+                {
+                    span[pos++] = ',';
+                    span[pos++] = ' ';
+                }
+                first = false;
+
+                var bit = BitOperations.TrailingZeroCount(bits);
+                bits &= bits - 1;
+                var name = names[bit];
+                name.CopyTo(span.Slice(pos));
+                pos += name.Length;
+            }
+            span[pos] = ']';
+        });
+    }
+
+    internal static string FormatLarge(ulong[] array)
+    {
+        var names = EnumNameCache<T>.Names;
+        var length = 2; // '[' and ']'
+        var count = 0;
+
+        for (var bucketIndex = 0; bucketIndex < array.Length; bucketIndex++)
+        {
+            var remaining = array[bucketIndex];
+            var baseBit = bucketIndex << 6;
+            while (remaining != 0)
+            {
+                var bit = BitOperations.TrailingZeroCount(remaining);
+                remaining &= remaining - 1;
+                length += names[baseBit + bit].Length;
+                count++;
+            }
+        }
+
+        if (count == 0)
+            return "[]";
+
+        length += (count - 1) * 2; // ", " separators
+
+        return string.Create(length, array, static (span, buckets) =>
+        {
+            var names = EnumNameCache<T>.Names;
+            span[0] = '[';
+            var pos = 1;
+            var first = true;
+            for (var bucketIndex = 0; bucketIndex < buckets.Length; bucketIndex++)
+            {
+                var remaining = buckets[bucketIndex];
+                var baseBit = bucketIndex << 6;
+                while (remaining != 0)
+                {
+                    if (!first)
+                    {
+                        span[pos++] = ',';
+                        span[pos++] = ' ';
+                    }
+                    first = false;
+
+                    var bit = BitOperations.TrailingZeroCount(remaining);
+                    remaining &= remaining - 1;
+                    var name = names[baseBit + bit];
+                    name.CopyTo(span.Slice(pos));
+                    pos += name.Length;
+                }
+            }
+            span[pos] = ']';
+        });
     }
 
     internal static bool BitmaskSetEquals(ulong scalar, ulong[]? array, IEnumerable<T> other)
