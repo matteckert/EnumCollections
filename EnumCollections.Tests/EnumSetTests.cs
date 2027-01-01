@@ -2442,9 +2442,12 @@ public class EnumSetTests
         [Test]
         public void WhenComplementOfNull_ThenThrowsArgumentNullException()
         {
-            Assert.That(() => EnumSet.ComplementOf<SmallEnum>(null!), Throws.ArgumentNullException);
-            Assert.That(() => EnumSet.ComplementOf<LargeEnum>(null!), Throws.ArgumentNullException);
-            Assert.That(() => EnumSet.ComplementOf<EmptyEnum>(null!), Throws.ArgumentNullException);
+            Assert.That(() => EnumSet.ComplementOf((EnumSet<SmallEnum>)null!), Throws.ArgumentNullException);
+            Assert.That(() => EnumSet.ComplementOf((EnumSet<LargeEnum>)null!), Throws.ArgumentNullException);
+            Assert.That(() => EnumSet.ComplementOf((EnumSet<EmptyEnum>)null!), Throws.ArgumentNullException);
+            Assert.That(() => EnumSet.ComplementOf((ReadOnlyEnumSet<SmallEnum>)null!), Throws.ArgumentNullException);
+            Assert.That(() => EnumSet.ComplementOf((ReadOnlyEnumSet<LargeEnum>)null!), Throws.ArgumentNullException);
+            Assert.That(() => EnumSet.ComplementOf((ReadOnlyEnumSet<EmptyEnum>)null!), Throws.ArgumentNullException);
         }
 
         [Test]

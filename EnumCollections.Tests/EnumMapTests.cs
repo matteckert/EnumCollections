@@ -734,6 +734,47 @@ public class EnumMapTests
             var emptySet = empty.ToKeySet();
             Assert.That(emptySet.Count, Is.EqualTo(0));
         }
+
+        [Test]
+        public void ToSmallKeySet_AccurateAndDetached_SmallExact64AndEmpty()
+        {
+            var emptySmall = new EnumMap<SmallEnum, int>();
+            var emptySmallKeys = emptySmall.ToSmallKeySet();
+            Assert.That(emptySmallKeys.IsEmpty, Is.True);
+            Assert.That(emptySmallKeys.Count, Is.EqualTo(0));
+
+            var small = new EnumMap<SmallEnum, int> { [A] = 1, [C] = 3 };
+            var smallSet = small.ToSmallKeySet();
+            Assert.That(smallSet, Is.EqualTo(SmallEnumSet.Of(A, C)));
+
+            small.Add(B, 2);
+            small.Remove(A);
+            Assert.That(smallSet, Is.EqualTo(SmallEnumSet.Of(A, C)));
+
+            var exact64 = new EnumMap<Exact64Enum, int>
+            {
+                [Exact64Enum.V00] = 0,
+                [Exact64Enum.V31] = 31,
+                [Exact64Enum.V63] = 63
+            };
+            var exact64Set = exact64.ToSmallKeySet();
+            Assert.That(exact64Set, Is.EqualTo(SmallEnumSet.Of(Exact64Enum.V00, Exact64Enum.V31, Exact64Enum.V63)));
+
+            var empty = new EnumMap<EmptyEnum, int>();
+            var emptySet = empty.ToSmallKeySet();
+            Assert.That(emptySet.IsEmpty, Is.True);
+            Assert.That(emptySet.Count, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void ToSmallKeySet_LargeEnum_ThrowsNotSupportedException()
+        {
+            var large = new EnumMap<LargeEnum, int> { [E00] = 0, [E64] = 64 };
+            Assert.That(() => large.ToSmallKeySet(), Throws.TypeOf<NotSupportedException>());
+
+            var veryLarge = new EnumMap<VeryLargeEnum, int>();
+            Assert.That(() => veryLarge.ToSmallKeySet(), Throws.TypeOf<NotSupportedException>());
+        }
     }
 
     [TestFixture]

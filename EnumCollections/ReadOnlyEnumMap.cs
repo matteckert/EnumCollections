@@ -98,6 +98,14 @@ public sealed class ReadOnlyEnumMap<TKey, TValue> : IReadOnlyDictionary<TKey, TV
         _map.ToKeySet();
 
     /// <summary>
+    /// Creates an immutable <see cref="SmallEnumSet{T}"/> snapshot containing the current keys of the map in O(1) time.
+    /// </summary>
+    /// <returns>A <see cref="SmallEnumSet{T}"/> containing the map's keys.</returns>
+    /// <exception cref="NotSupportedException"><typeparamref name="TKey"/> has more than 64 distinct defined values.</exception>
+    public SmallEnumSet<TKey> ToSmallKeySet() =>
+        _map.ToSmallKeySet();
+
+    /// <summary>
     /// Returns a value-type enumerator that iterates through the map in ascending numerical order of the keys' underlying values.
     /// </summary>
     /// <returns>An <see cref="EnumMap{TKey, TValue}.Enumerator"/> for this map.</returns>
