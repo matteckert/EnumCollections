@@ -19,7 +19,7 @@
         <RepositoryType>git</RepositoryType>
         <PackageTags>enum enums collection collections java enumset</PackageTags>
         <PackageReleaseNotes>Performance fixes, BitOperations popcount/enumeration, IReadOnlySet, CollectionBuilder, and nullable annotations</PackageReleaseNotes>
-        <Version>4.1.0</Version>
+        <Version>4.1.1</Version>
 
         <IncludeSymbols>true</IncludeSymbols>
         <SymbolPackageFormat>snupkg</SymbolPackageFormat>
