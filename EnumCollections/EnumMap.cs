@@ -189,6 +189,26 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
     }
 
     /// <summary>
+    /// Gets a value indicating whether the map contains no key/value pairs.
+    /// </summary>
+    /// <remarks>
+    /// Executes in O(1) time for enums with at most 64 distinct values, or short-circuits on the first non-empty bucket for larger enums.
+    /// </remarks>
+    public bool IsEmpty
+    {
+        get
+        {
+            if (!EnumMetadata<TKey>.IsLarge)
+                return _scalar == 0;
+
+            foreach (var bucket in _array!)
+                if (bucket != 0)
+                    return false;
+            return true;
+        }
+    }
+
+    /// <summary>
     /// Gets a value indicating whether the map is read-only. Always returns <see langword="false"/>.
     /// </summary>
     public bool IsReadOnly =>

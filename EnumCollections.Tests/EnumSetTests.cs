@@ -2747,6 +2747,80 @@ public class EnumSetTests
     }
 
     [TestFixture]
+    public class IsEmptyProperty
+    {
+        [Test]
+        public void SmallEnum_EmptyPopulatedRemovedAndCleared()
+        {
+            var set = new EnumSet<SmallEnum>();
+            Assert.That(set.IsEmpty, Is.True);
+            Assert.That(EnumSet.NoneOf<SmallEnum>().IsEmpty, Is.True);
+            Assert.That(EnumSet.AllOf<SmallEnum>().IsEmpty, Is.False);
+
+            set.Add(A);
+            Assert.That(set.IsEmpty, Is.False);
+
+            set.Add(B);
+            Assert.That(set.IsEmpty, Is.False);
+
+            set.Remove(A);
+            Assert.That(set.IsEmpty, Is.False);
+
+            set.Remove(B);
+            Assert.That(set.IsEmpty, Is.True);
+
+            set.Add(C);
+            Assert.That(set.IsEmpty, Is.False);
+
+            set.Clear();
+            Assert.That(set.IsEmpty, Is.True);
+        }
+
+        [Test]
+        public void LargeEnum_EmptyFirstBucketLaterBucketRemovedAndCleared()
+        {
+            var set = new EnumSet<LargeEnum>();
+            Assert.That(set.IsEmpty, Is.True);
+            Assert.That(EnumSet.NoneOf<LargeEnum>().IsEmpty, Is.True);
+            Assert.That(EnumSet.AllOf<LargeEnum>().IsEmpty, Is.False);
+
+            // First bucket only (short-circuit path)
+            set.Add(E00);
+            Assert.That(set.IsEmpty, Is.False);
+
+            set.Remove(E00);
+            Assert.That(set.IsEmpty, Is.True);
+
+            // Later bucket only (must scan past zero first bucket)
+            set.Add(E69);
+            Assert.That(set.IsEmpty, Is.False);
+
+            set.Add(E00);
+            Assert.That(set.IsEmpty, Is.False);
+
+            set.Remove(E00);
+            Assert.That(set.IsEmpty, Is.False);
+
+            set.Remove(E69);
+            Assert.That(set.IsEmpty, Is.True);
+
+            set.Add(E64);
+            Assert.That(set.IsEmpty, Is.False);
+
+            set.Clear();
+            Assert.That(set.IsEmpty, Is.True);
+        }
+
+        [Test]
+        public void EmptyEnum_IsAlwaysEmpty()
+        {
+            Assert.That(new EnumSet<EmptyEnum>().IsEmpty, Is.True);
+            Assert.That(EnumSet.NoneOf<EmptyEnum>().IsEmpty, Is.True);
+            Assert.That(EnumSet.AllOf<EmptyEnum>().IsEmpty, Is.True);
+        }
+    }
+
+    [TestFixture]
     public class EnumeratorVersionChecks
     {
         private const string ExpectedMessage = "Collection was modified; enumeration operation may not execute.";
