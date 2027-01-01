@@ -94,6 +94,35 @@ bool hasAll = colors.Keys.IsSupersetOf(EnumSet.Of(Bird.Stork, Bird.Puffin)); // 
 EnumSet<Bird> keySet = colors.ToKeySet();
 ```
 
+### SmallEnumSet
+
+#### Overview
+
+- 8-byte immutable `readonly struct` (`SmallEnumSet<T>`) wrapping a single `ulong` bitmask for enums with at most **64 distinct values** (enums with more than 64 distinct values throw `NotSupportedException`—use `EnumSet<T>` instead).
+- Zero heap allocations on construction, copying, set algebra, and `foreach` iteration, with value equality (`IEquatable<SmallEnumSet<T>>`) suitable for `record struct`s, DTOs, and `Dictionary` / `HashSet` keys.
+- Supports C# collection expressions, static factory methods (`SmallEnumSet.Of(...)`, `NoneOf<T>()`, `AllOf<T>()`, `ComplementOf(set)`, `Range(from, to)`), and bitwise/set operators (`|`, `&`, `-`, `^`, `~`).
+- `O(1)` conversion to and from mutable `EnumSet<T>` via `ToEnumSet()`, `SmallEnumSet<T>.FromEnumSet(set)`, and `enumSet.ToSmallEnumSet()`.
+
+#### Usage
+
+```csharp
+SmallEnumSet<Bird> a = [Bird.BlueJay, Bird.Stork];
+var b = SmallEnumSet.Of(Bird.Stork, Bird.Puffin);
+
+var union = a | b;          // { BlueJay, Stork, Puffin }
+var intersection = a & b;   // { Stork }
+var difference = a - b;     // { BlueJay }
+var symDiff = a ^ b;        // { BlueJay, Puffin }
+var complement = ~a;        // { Puffin, Chicken }
+
+var updated = a.Add(Bird.Chicken).Remove(Bird.BlueJay); // immutable; `a` is unchanged
+
+// Build mutably with EnumSet<T>, then freeze to an 8-byte value type
+EnumSet<Bird> builder = [Bird.BlueJay, Bird.Puffin];
+SmallEnumSet<Bird> frozen = builder.ToSmallEnumSet();
+EnumSet<Bird> mutableCopy = frozen.ToEnumSet();
+```
+
 ### Read-Only Wrappers
 
 `ReadOnlyEnumSet<T>` and `ReadOnlyEnumMap<TKey, TValue>` provide live, read-only views over `EnumSet<T>` and `EnumMap<TKey, TValue>` without copying, while preserving zero-allocation struct enumeration and `O(1)` / `O(buckets)` bitmask fast paths.
