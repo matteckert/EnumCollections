@@ -279,6 +279,9 @@ internal static class Program
         var keySet = readOnly.ToKeySet();
         Assert(keySet.SetEquals(EnumSet.Of(first, second, third, last)), $"{typeName}: ToKeySet mismatch.");
 
+        Assert(readOnly.Keys.Count == 4 && readOnly.Keys.Contains(first), $"{typeName}: ReadOnlyEnumMap.Keys mismatch.");
+        Assert(readOnly.Values.Count == 4 && readOnly.Values.Contains("first"), $"{typeName}: ReadOnlyEnumMap.Values mismatch.");
+
         var entryCount = 0;
         foreach (var kvp in readOnly)
         {

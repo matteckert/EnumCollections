@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using System.Runtime.CompilerServices;
@@ -111,6 +112,8 @@ internal interface IEnumBitmask<T> where T : struct, Enum
 /// Enum aliases sharing the same underlying numeric value are treated as equivalent elements.
 /// Enumeration yields elements in ascending numerical order of their underlying values.
 /// </remarks>
+[DebuggerTypeProxy(typeof(EnumSetDebugView<>))]
+[DebuggerDisplay("Count = {Count}")]
 [CollectionBuilder(typeof(EnumSet), nameof(EnumSet.Create))]
 public class EnumSet<T> : ISet<T>, IReadOnlySet<T>, IEnumBitmask<T> where T : struct, Enum
 {

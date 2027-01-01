@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using System.Runtime.CompilerServices;
@@ -18,6 +19,8 @@ namespace EnumCollections;
 /// Enum aliases sharing the same underlying numeric value are treated as equivalent keys.
 /// Enumeration yields entries in ascending numerical order of the keys' underlying values.
 /// </remarks>
+[DebuggerTypeProxy(typeof(EnumMapDebugView<,>))]
+[DebuggerDisplay("Count = {Count}")]
 public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDictionary<TKey, TValue>
     where TKey : struct, Enum
 {
@@ -627,6 +630,8 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
     /// <summary>
     /// Represents a read-only live view of the keys in an <see cref="EnumMap{TKey, TValue}"/>.
     /// </summary>
+    [DebuggerTypeProxy(typeof(EnumMapKeyCollectionDebugView<,>))]
+    [DebuggerDisplay("Count = {Count}")]
     public sealed class KeyCollection : ICollection<TKey>, IReadOnlySet<TKey>, IEnumBitmask<TKey>
     {
         private readonly EnumMap<TKey, TValue> _map;
@@ -852,6 +857,8 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
     /// <summary>
     /// Represents a read-only live view of the values in an <see cref="EnumMap{TKey, TValue}"/>.
     /// </summary>
+    [DebuggerTypeProxy(typeof(EnumMapValueCollectionDebugView<,>))]
+    [DebuggerDisplay("Count = {Count}")]
     public sealed class ValueCollection : ICollection<TValue>, IReadOnlyCollection<TValue>
     {
         private readonly EnumMap<TKey, TValue> _map;

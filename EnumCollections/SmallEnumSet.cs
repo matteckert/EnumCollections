@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using System.Runtime.CompilerServices;
@@ -97,6 +98,8 @@ public static class SmallEnumSet
 /// Enumeration yields elements in ascending numerical order of their underlying values.
 /// For enums with more than 64 distinct defined values, use <see cref="EnumSet{T}"/> instead.
 /// </remarks>
+[DebuggerTypeProxy(typeof(EnumSetDebugView<>))]
+[DebuggerDisplay("Count = {Count}")]
 [CollectionBuilder(typeof(SmallEnumSet), nameof(SmallEnumSet.Create))]
 public readonly struct SmallEnumSet<T> : IReadOnlySet<T>, IEquatable<SmallEnumSet<T>>, IEnumBitmask<T>
     where T : struct, Enum
