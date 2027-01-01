@@ -9,6 +9,8 @@
 Port of Java's `EnumSet` and `EnumMap` collections to C#
 -----------------------------------
 
+`EnumCollections` is trimming- and NativeAOT-compatible (`IsAotCompatible`).
+
 ### Installation
 
 Available on [NuGet](https://www.nuget.org/packages/EnumCollections):
