@@ -136,3 +136,18 @@ ReadOnlyEnumSet<Bird> readOnlyBirds = birds.AsReadOnly(); // live view; reflects
 var colors = new EnumMap<Bird, string> { [Bird.BlueJay] = "blue" };
 ReadOnlyEnumMap<Bird, string> readOnlyColors = colors.AsReadOnly(); // live view; reflects mutations to `colors`
 ```
+
+### Benchmarks
+
+A BenchmarkDotNet suite comparing `EnumSet<T>` and `EnumMap<TKey, TValue>` against `HashSet<T>`, `Dictionary<TKey, TValue>`, and `FrozenDictionary<TKey, TValue>` across contiguous and sparse enum shapes is included in `EnumCollections.Benchmarks`. Highlights on .NET 10 (i7-13700K):
+
+- **`EnumSet<T>` vs. `HashSet<T>`:** Up to **26× faster** on `Add`/`Remove`, **3.2× faster** on `Contains` hits (sub-nanosecond on small contiguous enums), and **up to 89.6× faster** on bulk set operations (`IntersectWith`, `SetEquals`, `UnionWith`) with **0 B allocated** (vs. `40 B` for `HashSet.UnionWith`).
+- **`EnumMap<TKey, TValue>` vs. `Dictionary<TKey, TValue>`:** Up to **11.6× faster** on `Add`/`Remove`, **3.9× faster** on indexer writes, and **3.6×–4.2× faster** on `TryGetValue` hits for contiguous and bounded-sparse enums, with **0 B allocated**.
+- **`EnumMap<TKey, TValue>` vs. `FrozenDictionary<TKey, TValue>`:** Matches lookup speed on contiguous enums, beats it by **3.0×–6.9×** on bounded-sparse lookups, and iterates pairs **1.2×–2.5× faster** while remaining mutable (`FrozenDictionary` wins `Keys` iteration).
+- **Trade-off:** For unbounded-sparse enums with wide, arbitrary values, single-element lookups (`Contains` / `TryGetValue`) are ~1.4×–1.5× slower than `HashSet`/`Dictionary`, while mutations and set operations remain faster.
+
+See [BENCHMARKS.md](https://github.com/matteckert/EnumCollections/blob/master/BENCHMARKS.md) for the full speedup matrices and raw BenchmarkDotNet tables. Run the suite locally with:
+
+```bash
+dotnet run -c Release --project EnumCollections.Benchmarks -- --filter '*'
+```

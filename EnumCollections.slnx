@@ -1,4 +1,7 @@
 <Solution>
+    <Project Path="EnumCollections.Benchmarks/EnumCollections.Benchmarks.csproj">
+        <BuildDependency Project="EnumCollections/EnumCollections.csproj" />
+    </Project>
     <Project Path="EnumCollections.Tests/EnumCollections.Tests.csproj">
         <BuildDependency Project="EnumCollections/EnumCollections.csproj" />
     </Project>
