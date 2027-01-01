@@ -105,6 +105,7 @@ public class EnumSet<T> : ISet<T>, IReadOnlySet<T>, IEnumBitmask<T> where T : st
 
     private ulong _scalar;
     private readonly ulong[]? _array;
+    private int _version;
 
     internal EnumSet(ulong scalar) =>
         _scalar = scalar;
@@ -210,13 +211,23 @@ public class EnumSet<T> : ISet<T>, IReadOnlySet<T>, IEnumBitmask<T> where T : st
         {
             var previous = _scalar;
             _scalar |= 1UL << bit;
-            return _scalar != previous;
+            if (_scalar != previous)
+            {
+                _version++;
+                return true;
+            }
+            return false;
         }
 
         var bucket = bit >> 6;
         var prev = _array![bucket];
         _array[bucket] |= 1UL << bit;
-        return _array[bucket] != prev;
+        if (_array[bucket] != prev)
+        {
+            _version++;
+            return true;
+        }
+        return false;
     }
 
     void ICollection<T>.Add(T item) =>
@@ -236,13 +247,23 @@ public class EnumSet<T> : ISet<T>, IReadOnlySet<T>, IEnumBitmask<T> where T : st
         {
             var previous = _scalar;
             _scalar &= ~(1UL << bit);
-            return _scalar != previous;
+            if (_scalar != previous)
+            {
+                _version++;
+                return true;
+            }
+            return false;
         }
 
         var bucket = bit >> 6;
         var prev = _array![bucket];
         _array[bucket] &= ~(1UL << bit);
-        return _array[bucket] != prev;
+        if (_array[bucket] != prev)
+        {
+            _version++;
+            return true;
+        }
+        return false;
     }
 
     /// <summary>
@@ -269,6 +290,8 @@ public class EnumSet<T> : ISet<T>, IReadOnlySet<T>, IEnumBitmask<T> where T : st
             _scalar = 0;
         else
             Array.Clear(_array!, 0, _array!.Length);
+
+        _version++;
     }
 
     /// <summary>
@@ -317,13 +340,27 @@ public class EnumSet<T> : ISet<T>, IReadOnlySet<T>, IEnumBitmask<T> where T : st
         {
             if (!EnumMetadata<T>.IsLarge)
             {
+                var previous = _scalar;
                 _scalar |= otherMask.Scalar;
+                if (_scalar != previous)
+                    _version++;
                 return;
             }
 
             var otherArray = otherMask.Buckets!;
+            var changed = false;
             for (var i = 0; i < _array!.Length; i++)
-                _array[i] |= otherArray[i];
+            {
+                var previous = _array[i];
+                var next = previous | otherArray[i];
+                if (next != previous)
+                {
+                    _array[i] = next;
+                    changed = true;
+                }
+            }
+            if (changed)
+                _version++;
             return;
         }
 
@@ -355,19 +392,36 @@ public class EnumSet<T> : ISet<T>, IReadOnlySet<T>, IEnumBitmask<T> where T : st
         {
             if (!EnumMetadata<T>.IsLarge)
             {
+                var previous = _scalar;
                 _scalar &= otherMask.Scalar;
+                if (_scalar != previous)
+                    _version++;
                 return;
             }
 
             var otherArray = otherMask.Buckets!;
+            var changed = false;
             for (var i = 0; i < _array!.Length; i++)
-                _array[i] &= otherArray[i];
+            {
+                var previous = _array[i];
+                var next = previous & otherArray[i];
+                if (next != previous)
+                {
+                    _array[i] = next;
+                    changed = true;
+                }
+            }
+            if (changed)
+                _version++;
             return;
         }
 
         if (!EnumMetadata<T>.IsLarge)
         {
+            var previous = _scalar;
             _scalar &= AccumulateDefinedMask(other);
+            if (_scalar != previous)
+                _version++;
             return;
         }
 
@@ -376,8 +430,19 @@ public class EnumSet<T> : ISet<T>, IReadOnlySet<T>, IEnumBitmask<T> where T : st
             : new ulong[EnumMetadata<T>.BucketCount];
         AccumulateDefinedMask(other, scratch);
 
+        var largeChanged = false;
         for (var i = 0; i < _array!.Length; i++)
-            _array[i] &= scratch[i];
+        {
+            var previous = _array[i];
+            var next = previous & scratch[i];
+            if (next != previous)
+            {
+                _array[i] = next;
+                largeChanged = true;
+            }
+        }
+        if (largeChanged)
+            _version++;
     }
 
     /// <summary>
@@ -391,7 +456,8 @@ public class EnumSet<T> : ISet<T>, IReadOnlySet<T>, IEnumBitmask<T> where T : st
 
         if (ReferenceEquals(other, this))
         {
-            Clear();
+            if (!IsBitmaskEmpty(_scalar, _array))
+                Clear();
             return;
         }
 
@@ -399,29 +465,47 @@ public class EnumSet<T> : ISet<T>, IReadOnlySet<T>, IEnumBitmask<T> where T : st
         {
             if (!EnumMetadata<T>.IsLarge)
             {
+                var previous = _scalar;
                 _scalar &= ~otherMask.Scalar;
+                if (_scalar != previous)
+                    _version++;
                 return;
             }
 
             var otherArray = otherMask.Buckets!;
+            var changed = false;
             for (var i = 0; i < _array!.Length; i++)
-                _array[i] &= ~otherArray[i];
+            {
+                var previous = _array[i];
+                var next = previous & ~otherArray[i];
+                if (next != previous)
+                {
+                    _array[i] = next;
+                    changed = true;
+                }
+            }
+            if (changed)
+                _version++;
             return;
         }
 
         if (IsBitmaskEmpty(_scalar, _array))
             return;
 
+        var removed = false;
         if (TryGetSpan(other, out var span))
         {
             foreach (var item in span)
-                ClearIfDefined(item);
+                removed |= ClearIfDefined(item);
         }
         else
         {
             foreach (var item in other)
-                ClearIfDefined(item);
+                removed |= ClearIfDefined(item);
         }
+
+        if (removed)
+            _version++;
     }
 
     /// <summary>
@@ -436,7 +520,8 @@ public class EnumSet<T> : ISet<T>, IReadOnlySet<T>, IEnumBitmask<T> where T : st
 
         if (ReferenceEquals(other, this))
         {
-            Clear();
+            if (!IsBitmaskEmpty(_scalar, _array))
+                Clear();
             return;
         }
 
@@ -444,19 +529,36 @@ public class EnumSet<T> : ISet<T>, IReadOnlySet<T>, IEnumBitmask<T> where T : st
         {
             if (!EnumMetadata<T>.IsLarge)
             {
+                var previous = _scalar;
                 _scalar ^= otherMask.Scalar;
+                if (_scalar != previous)
+                    _version++;
                 return;
             }
 
             var otherArray = otherMask.Buckets!;
+            var changed = false;
             for (var i = 0; i < _array!.Length; i++)
-                _array[i] ^= otherArray[i];
+            {
+                var previous = _array[i];
+                var next = previous ^ otherArray[i];
+                if (next != previous)
+                {
+                    _array[i] = next;
+                    changed = true;
+                }
+            }
+            if (changed)
+                _version++;
             return;
         }
 
         if (!EnumMetadata<T>.IsLarge)
         {
+            var previous = _scalar;
             _scalar ^= AccumulateValidatedMask(other);
+            if (_scalar != previous)
+                _version++;
             return;
         }
 
@@ -465,8 +567,19 @@ public class EnumSet<T> : ISet<T>, IReadOnlySet<T>, IEnumBitmask<T> where T : st
             : new ulong[EnumMetadata<T>.BucketCount];
         AccumulateValidatedMask(other, scratch);
 
+        var largeChanged = false;
         for (var i = 0; i < _array!.Length; i++)
-            _array[i] ^= scratch[i];
+        {
+            var previous = _array[i];
+            var next = previous ^ scratch[i];
+            if (next != previous)
+            {
+                _array[i] = next;
+                largeChanged = true;
+            }
+        }
+        if (largeChanged)
+            _version++;
     }
 
     /// <summary>
@@ -548,12 +661,14 @@ public class EnumSet<T> : ISet<T>, IReadOnlySet<T>, IEnumBitmask<T> where T : st
     public struct Enumerator : IEnumerator<T>
     {
         private readonly EnumSet<T>? _set;
+        private readonly int _version;
         private ulong _currentMask;
         private int _bucketIndex;
 
         internal Enumerator(EnumSet<T> set)
         {
             _set = set;
+            _version = set._version;
             _bucketIndex = 0;
             _currentMask = set._array is { Length: > 0 } arr ? arr[0] : set._scalar;
             Current = default;
@@ -571,8 +686,15 @@ public class EnumSet<T> : ISet<T>, IReadOnlySet<T>, IEnumBitmask<T> where T : st
         /// Advances the enumerator to the next element of the set.
         /// </summary>
         /// <returns><see langword="true"/> if the enumerator successfully advanced to the next element; otherwise, <see langword="false"/>.</returns>
+        /// <exception cref="InvalidOperationException">The collection was modified after the enumerator was created.</exception>
         public bool MoveNext()
         {
+            if (_set is null)
+                return false;
+
+            if (_version != _set._version)
+                ThrowCollectionModified();
+
             if (!EnumMetadata<T>.IsLarge)
             {
                 if (_currentMask == 0)
@@ -584,7 +706,7 @@ public class EnumSet<T> : ISet<T>, IReadOnlySet<T>, IEnumBitmask<T> where T : st
                 return true;
             }
 
-            var array = _set?._array;
+            var array = _set._array;
             if (array is null)
                 return false;
 
@@ -606,14 +728,19 @@ public class EnumSet<T> : ISet<T>, IReadOnlySet<T>, IEnumBitmask<T> where T : st
         /// <summary>
         /// Resets the enumerator to its initial position before the first element.
         /// </summary>
+        /// <exception cref="InvalidOperationException">The collection was modified after the enumerator was created.</exception>
         public void Reset()
         {
+            if (_set is null)
+                return;
+
+            if (_version != _set._version)
+                ThrowCollectionModified();
+
             _bucketIndex = 0;
-            _currentMask = _set is null
-                ? 0
-                : _set._array is { Length: > 0 } arr
-                    ? arr[0]
-                    : _set._scalar;
+            _currentMask = _set._array is { Length: > 0 } arr
+                ? arr[0]
+                : _set._scalar;
             Current = default;
         }
 
@@ -825,16 +952,27 @@ public class EnumSet<T> : ISet<T>, IReadOnlySet<T>, IEnumBitmask<T> where T : st
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void ClearIfDefined(T item)
+    private bool ClearIfDefined(T item)
     {
         if (!EnumMetadata<T>.TryGetBitPosition(item, out var bit))
-            return;
+            return false;
 
         if (!EnumMetadata<T>.IsLarge)
+        {
+            var previous = _scalar;
             _scalar &= ~(1UL << bit);
-        else
-            _array![bit >> 6] &= ~(1UL << bit);
+            return _scalar != previous;
+        }
+
+        var bucket = bit >> 6;
+        var prev = _array![bucket];
+        _array[bucket] &= ~(1UL << bit);
+        return _array[bucket] != prev;
     }
+
+    [DoesNotReturn]
+    private static void ThrowCollectionModified() =>
+        throw new InvalidOperationException("Collection was modified; enumeration operation may not execute.");
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static int GetBitPositionOrThrow(T item)

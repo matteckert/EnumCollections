@@ -1000,4 +1000,198 @@ public class EnumMapTests
             GC.Collect();
         }
     }
+
+    [TestFixture]
+    public class EnumeratorVersionChecks
+    {
+        private const string ExpectedMessage = "Collection was modified; enumeration operation may not execute.";
+
+        [Test]
+        public void SmallEnum_MutatingDuringForeach_ThrowsAcrossAllEnumerators()
+        {
+            AssertAllEnumeratorsThrowOnMutation(() => new EnumMap<SmallEnum, int> { [A] = 1, [B] = 2 }, m => m.Add(C, 3));
+            AssertAllEnumeratorsThrowOnMutation(() => new EnumMap<SmallEnum, int> { [A] = 1 }, m => m.Add(B, 2));
+            AssertAllEnumeratorsThrowOnMutation(() => new EnumMap<SmallEnum, int> { [A] = 1, [B] = 2 }, m => m.TryAdd(C, 3));
+            AssertAllEnumeratorsThrowOnMutation(() => new EnumMap<SmallEnum, int> { [A] = 1, [B] = 2 }, m => m[C] = 3);
+            AssertAllEnumeratorsThrowOnMutation(() => new EnumMap<SmallEnum, int> { [A] = 1, [B] = 2 }, m => m[A] = 99);
+            AssertAllEnumeratorsThrowOnMutation(() => new EnumMap<SmallEnum, int> { [A] = 1, [B] = 2 }, m => m[A] = 1);
+            AssertAllEnumeratorsThrowOnMutation(() => new EnumMap<SmallEnum, int> { [A] = 1, [B] = 2 }, m => m.Remove(A));
+            AssertAllEnumeratorsThrowOnMutation(() => new EnumMap<SmallEnum, int> { [A] = 1, [B] = 2 }, m => m.Remove(A, out _));
+            AssertAllEnumeratorsThrowOnMutation(() => new EnumMap<SmallEnum, int> { [A] = 1, [B] = 2 }, m => ((ICollection<KeyValuePair<SmallEnum, int>>)m).Remove(new KeyValuePair<SmallEnum, int>(A, 1)));
+            AssertAllEnumeratorsThrowOnMutation(() => new EnumMap<SmallEnum, int> { [A] = 1, [B] = 2 }, m => m.Clear());
+        }
+
+        [Test]
+        public void LargeEnum_MutatingDuringForeach_ThrowsAcrossAllEnumerators()
+        {
+            AssertAllEnumeratorsThrowOnMutation(() => new EnumMap<LargeEnum, int> { [E00] = 1, [E64] = 2 }, m => m.Add(E69, 3));
+            AssertAllEnumeratorsThrowOnMutation(() => new EnumMap<LargeEnum, int> { [E64] = 2 }, m => m.Add(E00, 1));
+            AssertAllEnumeratorsThrowOnMutation(() => new EnumMap<LargeEnum, int> { [E00] = 1, [E64] = 2 }, m => m.TryAdd(E69, 3));
+            AssertAllEnumeratorsThrowOnMutation(() => new EnumMap<LargeEnum, int> { [E00] = 1, [E64] = 2 }, m => m[E69] = 3);
+            AssertAllEnumeratorsThrowOnMutation(() => new EnumMap<LargeEnum, int> { [E00] = 1, [E64] = 2 }, m => m[E64] = 99);
+            AssertAllEnumeratorsThrowOnMutation(() => new EnumMap<LargeEnum, int> { [E00] = 1, [E64] = 2 }, m => m.Remove(E00));
+            AssertAllEnumeratorsThrowOnMutation(() => new EnumMap<LargeEnum, int> { [E00] = 1, [E64] = 2 }, m => m.Remove(E64, out _));
+            AssertAllEnumeratorsThrowOnMutation(() => new EnumMap<LargeEnum, int> { [E00] = 1, [E64] = 2 }, m => ((ICollection<KeyValuePair<LargeEnum, int>>)m).Remove(new KeyValuePair<LargeEnum, int>(E64, 2)));
+            AssertAllEnumeratorsThrowOnMutation(() => new EnumMap<LargeEnum, int> { [E00] = 1, [E64] = 2 }, m => m.Clear());
+        }
+
+        [Test]
+        public void Reset_ThrowsWhenModified_AndSucceedsWhenUnmodified_AcrossAllEnumerators()
+        {
+            AssertResetBehavior(() => new EnumMap<SmallEnum, int> { [A] = 1, [B] = 2 }, m => m.Add(C, 3));
+            AssertResetBehavior(() => new EnumMap<LargeEnum, int> { [E00] = 1, [E64] = 2 }, m => m.Add(E69, 3));
+        }
+
+        [Test]
+        public void NoOpMutations_DoNotThrowAcrossAllEnumerators()
+        {
+            AssertNoOpMutations(
+                () => new EnumMap<SmallEnum, int> { [A] = 1, [B] = 2 },
+                m =>
+                {
+                    Assert.That(m.TryAdd(A, 99), Is.False);
+                    Assert.That(m.Remove(C), Is.False);
+                    Assert.That(m.Remove((SmallEnum)999), Is.False);
+                    Assert.That(m.Remove(C, out _), Is.False);
+                    Assert.That(((ICollection<KeyValuePair<SmallEnum, int>>)m).Remove(new KeyValuePair<SmallEnum, int>(C, 3)), Is.False);
+                    Assert.That(((ICollection<KeyValuePair<SmallEnum, int>>)m).Remove(new KeyValuePair<SmallEnum, int>(A, 999)), Is.False);
+                });
+
+            AssertNoOpMutations(
+                () => new EnumMap<LargeEnum, int> { [E00] = 1, [E64] = 2 },
+                m =>
+                {
+                    Assert.That(m.TryAdd(E64, 99), Is.False);
+                    Assert.That(m.Remove(E69), Is.False);
+                    Assert.That(m.Remove((LargeEnum)(-1)), Is.False);
+                    Assert.That(m.Remove(E69, out _), Is.False);
+                    Assert.That(((ICollection<KeyValuePair<LargeEnum, int>>)m).Remove(new KeyValuePair<LargeEnum, int>(E69, 3)), Is.False);
+                    Assert.That(((ICollection<KeyValuePair<LargeEnum, int>>)m).Remove(new KeyValuePair<LargeEnum, int>(E64, 999)), Is.False);
+                });
+        }
+
+        [Test]
+        public void DefaultEnumerators_MoveNextReturnsFalse_AndResetDoesNotThrow()
+        {
+            var smallMap = default(EnumMap<SmallEnum, int>.Enumerator);
+            var smallKeys = default(EnumMap<SmallEnum, int>.KeyCollection.Enumerator);
+            var smallValues = default(EnumMap<SmallEnum, int>.ValueCollection.Enumerator);
+            Assert.That(smallMap.MoveNext(), Is.False);
+            Assert.That(smallKeys.MoveNext(), Is.False);
+            Assert.That(smallValues.MoveNext(), Is.False);
+            Assert.DoesNotThrow(() => smallMap.Reset());
+            Assert.DoesNotThrow(() => smallKeys.Reset());
+            Assert.DoesNotThrow(() => smallValues.Reset());
+
+            var largeMap = default(EnumMap<LargeEnum, int>.Enumerator);
+            var largeKeys = default(EnumMap<LargeEnum, int>.KeyCollection.Enumerator);
+            var largeValues = default(EnumMap<LargeEnum, int>.ValueCollection.Enumerator);
+            Assert.That(largeMap.MoveNext(), Is.False);
+            Assert.That(largeKeys.MoveNext(), Is.False);
+            Assert.That(largeValues.MoveNext(), Is.False);
+            Assert.DoesNotThrow(() => largeMap.Reset());
+            Assert.DoesNotThrow(() => largeKeys.Reset());
+            Assert.DoesNotThrow(() => largeValues.Reset());
+        }
+
+        private static void AssertAllEnumeratorsThrowOnMutation<TKey>(
+            Func<EnumMap<TKey, int>> createMap,
+            Action<EnumMap<TKey, int>> mutate)
+            where TKey : struct, Enum
+        {
+            var map1 = createMap();
+            var ex1 = Assert.Throws<InvalidOperationException>(() =>
+            {
+                foreach (var _ in map1)
+                    mutate(map1);
+            });
+            Assert.That(ex1!.Message, Is.EqualTo(ExpectedMessage));
+
+            var map2 = createMap();
+            var ex2 = Assert.Throws<InvalidOperationException>(() =>
+            {
+                foreach (var _ in map2.Keys)
+                    mutate(map2);
+            });
+            Assert.That(ex2!.Message, Is.EqualTo(ExpectedMessage));
+
+            var map3 = createMap();
+            var ex3 = Assert.Throws<InvalidOperationException>(() =>
+            {
+                foreach (var _ in map3.Values)
+                    mutate(map3);
+            });
+            Assert.That(ex3!.Message, Is.EqualTo(ExpectedMessage));
+        }
+
+        private static void AssertResetBehavior<TKey>(
+            Func<EnumMap<TKey, int>> createMap,
+            Action<EnumMap<TKey, int>> mutate)
+            where TKey : struct, Enum
+        {
+            var map = createMap();
+            var mapEnum = map.GetEnumerator();
+            var keyEnum = map.Keys.GetEnumerator();
+            var valEnum = map.Values.GetEnumerator();
+
+            Assert.That(mapEnum.MoveNext(), Is.True);
+            Assert.That(keyEnum.MoveNext(), Is.True);
+            Assert.That(valEnum.MoveNext(), Is.True);
+
+            Assert.DoesNotThrow(() => mapEnum.Reset());
+            Assert.DoesNotThrow(() => keyEnum.Reset());
+            Assert.DoesNotThrow(() => valEnum.Reset());
+
+            mutate(map);
+
+            var mapEx = Assert.Throws<InvalidOperationException>(() => mapEnum.Reset());
+            var keyEx = Assert.Throws<InvalidOperationException>(() => keyEnum.Reset());
+            var valEx = Assert.Throws<InvalidOperationException>(() => valEnum.Reset());
+            Assert.That(mapEx!.Message, Is.EqualTo(ExpectedMessage));
+            Assert.That(keyEx!.Message, Is.EqualTo(ExpectedMessage));
+            Assert.That(valEx!.Message, Is.EqualTo(ExpectedMessage));
+        }
+
+        private static void AssertNoOpMutations<TKey>(
+            Func<EnumMap<TKey, int>> createMap,
+            Action<EnumMap<TKey, int>> noOp)
+            where TKey : struct, Enum
+        {
+            var map = createMap();
+            var count = 0;
+            foreach (var _ in map)
+            {
+                count++;
+                noOp(map);
+            }
+            Assert.That(count, Is.EqualTo(map.Count));
+
+            count = 0;
+            foreach (var _ in map.Keys)
+            {
+                count++;
+                noOp(map);
+            }
+            Assert.That(count, Is.EqualTo(map.Count));
+
+            count = 0;
+            foreach (var _ in map.Values)
+            {
+                count++;
+                noOp(map);
+            }
+            Assert.That(count, Is.EqualTo(map.Count));
+
+            var mapEnum = map.GetEnumerator();
+            var keyEnum = map.Keys.GetEnumerator();
+            var valEnum = map.Values.GetEnumerator();
+            Assert.That(mapEnum.MoveNext(), Is.True);
+            Assert.That(keyEnum.MoveNext(), Is.True);
+            Assert.That(valEnum.MoveNext(), Is.True);
+            noOp(map);
+            Assert.DoesNotThrow(() => mapEnum.Reset());
+            Assert.DoesNotThrow(() => keyEnum.Reset());
+            Assert.DoesNotThrow(() => valEnum.Reset());
+        }
+    }
 }
