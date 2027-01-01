@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 
 namespace EnumCollections;
@@ -14,6 +15,8 @@ namespace EnumCollections;
 /// Changes made to the underlying <see cref="EnumMap{TKey, TValue}"/> are immediately visible through this wrapper.
 /// Mutating <see cref="IDictionary{TKey, TValue}"/> members are implemented explicitly and throw <see cref="NotSupportedException"/>.
 /// </remarks>
+[DebuggerTypeProxy(typeof(EnumMapDebugView<,>))]
+[DebuggerDisplay("Count = {Count}")]
 public sealed class ReadOnlyEnumMap<TKey, TValue> : IReadOnlyDictionary<TKey, TValue>, IDictionary<TKey, TValue>
     where TKey : struct, Enum
 {

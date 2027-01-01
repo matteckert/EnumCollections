@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Diagnostics;
 
 namespace EnumCollections;
 
@@ -12,6 +13,8 @@ namespace EnumCollections;
 /// Changes made to the underlying <see cref="EnumSet{T}"/> are immediately visible through this wrapper.
 /// Mutating <see cref="ISet{T}"/> members are implemented explicitly and throw <see cref="NotSupportedException"/>.
 /// </remarks>
+[DebuggerTypeProxy(typeof(EnumSetDebugView<>))]
+[DebuggerDisplay("Count = {Count}")]
 public sealed class ReadOnlyEnumSet<T> : IReadOnlySet<T>, ISet<T>, IEnumBitmask<T>
     where T : struct, Enum
 {
