@@ -130,6 +130,8 @@ internal static class Program
 
         var empty = EnumSet.NoneOf<T>();
         Assert(empty.Count == 0, $"{typeName}: NoneOf should be empty.");
+        Assert(empty.ToString() == "[]", $"{typeName}: empty EnumSet.ToString() mismatch.");
+        Assert(empty.AsReadOnly().ToString() == "[]", $"{typeName}: empty ReadOnlyEnumSet.ToString() mismatch.");
         Assert(!empty.Contains(undefinedValue), $"{typeName}: undefined value should not be contained.");
 
         var all = EnumSet.AllOf<T>();
@@ -139,14 +141,17 @@ internal static class Program
         Assert(set.Count == 2, $"{typeName}: collection expression count mismatch.");
         Assert(set.Contains(first) && set.Contains(third), $"{typeName}: expected elements missing.");
         Assert(!set.Contains(second), $"{typeName}: unexpected element present.");
+        Assert(set.ToString() == $"[{first}, {third}]", $"{typeName}: EnumSet.ToString() mismatch.");
 
         var readOnly = set.AsReadOnly();
         Assert(readOnly.Count == 2, $"{typeName}: ReadOnlyEnumSet initial count mismatch.");
         Assert(readOnly.Contains(first), $"{typeName}: ReadOnlyEnumSet should contain first.");
+        Assert(readOnly.ToString() == $"[{first}, {third}]", $"{typeName}: ReadOnlyEnumSet.ToString() mismatch.");
 
         Assert(set.Add(second), $"{typeName}: Add(second) should return true.");
         Assert(!set.Add(second), $"{typeName}: duplicate Add(second) should return false.");
         Assert(readOnly.Count == 3 && readOnly.Contains(second), $"{typeName}: ReadOnlyEnumSet live view failed.");
+        Assert(readOnly.ToString() == $"[{first}, {second}, {third}]", $"{typeName}: ReadOnlyEnumSet.ToString() after Add mismatch.");
 
         var range = EnumSet.Range(first, third);
         Assert(range.IsSupersetOf(set), $"{typeName}: Range should be superset of set.");
@@ -212,6 +217,7 @@ internal static class Program
 
         var empty = SmallEnumSet.NoneOf<T>();
         Assert(empty.Count == 0, $"{typeName}: SmallEnumSet.NoneOf should be empty.");
+        Assert(empty.ToString() == "[]", $"{typeName}: empty SmallEnumSet.ToString() mismatch.");
         Assert(!empty.Contains(undefinedValue), $"{typeName}: SmallEnumSet should not contain undefined value.");
 
         var all = SmallEnumSet.AllOf<T>();
@@ -220,6 +226,8 @@ internal static class Program
         SmallEnumSet<T> set = [first, third];
         var withSecond = set.Add(second);
         Assert(set.Count == 2 && withSecond.Count == 3, $"{typeName}: SmallEnumSet immutability failed.");
+        Assert(set.ToString() == $"[{first}, {third}]", $"{typeName}: SmallEnumSet.ToString() mismatch.");
+        Assert(withSecond.ToString() == $"[{first}, {second}, {third}]", $"{typeName}: SmallEnumSet.ToString() after Add mismatch.");
 
         var range = SmallEnumSet.Range(first, third);
         Assert(withSecond.IsSubsetOf(range), $"{typeName}: SmallEnumSet.IsSubsetOf failed.");

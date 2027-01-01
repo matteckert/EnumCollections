@@ -3000,6 +3000,72 @@ public class EnumSetTests
         }
     }
 
+    [TestFixture]
+    public class ToStringBehavior
+    {
+        private sealed record EnumSetRecord(string Name, EnumSet<SmallEnum> Tags);
+
+        [Test]
+        public void ToString_EmptySets_ReturnBracketLiteral()
+        {
+            var smallEmpty = EnumSet.NoneOf<SmallEnum>();
+            var emptyEnum = EnumSet.NoneOf<EmptyEnum>();
+            var largeEmpty = EnumSet.NoneOf<LargeEnum>();
+            var veryLargeEmpty = EnumSet.NoneOf<VeryLargeEnum>();
+
+            Assert.That(smallEmpty.ToString(), Is.EqualTo("[]"));
+            Assert.That(emptyEnum.ToString(), Is.EqualTo("[]"));
+            Assert.That(largeEmpty.ToString(), Is.EqualTo("[]"));
+            Assert.That(veryLargeEmpty.ToString(), Is.EqualTo("[]"));
+
+            Assert.That(ReferenceEquals(smallEmpty.ToString(), "[]"), Is.True);
+            Assert.That(ReferenceEquals(largeEmpty.ToString(), "[]"), Is.True);
+        }
+
+        [Test]
+        public void ToString_SmallAndSignedEnums_FormatsInAscendingNumericalOrderWithAliasDeduplication()
+        {
+            Assert.That(EnumSet.Of(A).ToString(), Is.EqualTo("[A]"));
+            Assert.That(EnumSet.Of(A, C, B).ToString(), Is.EqualTo($"[{B}, C, A]"));
+            Assert.That(EnumSet.Of(B, D).ToString(), Is.EqualTo($"[{B}]"));
+            Assert.That(EnumSet.Of(A, D).ToString(), Is.EqualTo($"[{B}, A]"));
+            Assert.That(
+                EnumSet.Of(SignedEnum.PosTwo, SignedEnum.NegTwo, SignedEnum.Zero).ToString(),
+                Is.EqualTo("[NegTwo, Zero, PosTwo]"));
+
+            var set = EnumSet.Of(A, B);
+            Assert.That(set.ToString(), Is.EqualTo($"[{B}, A]"));
+            set.Add(C);
+            Assert.That(set.ToString(), Is.EqualTo($"[{B}, C, A]"));
+            set.Remove(B);
+            Assert.That(set.ToString(), Is.EqualTo("[C, A]"));
+            set.Clear();
+            Assert.That(set.ToString(), Is.EqualTo("[]"));
+        }
+
+        [Test]
+        public void ToString_LargeEnums_FormatsAcrossBucketsInAscendingOrder()
+        {
+            Assert.That(EnumSet.Of(E64).ToString(), Is.EqualTo("[E64]"));
+            Assert.That(EnumSet.Of(E69, E00, E64, E03).ToString(), Is.EqualTo("[E00, E03, E64, E69]"));
+            Assert.That(
+                EnumSet.Of(VeryLargeEnum.L135, VeryLargeEnum.L000, VeryLargeEnum.L064).ToString(),
+                Is.EqualTo("[L000, L064, L135]"));
+
+            var large = EnumSet.Of(E69, E00);
+            Assert.That(large.ToString(), Is.EqualTo("[E00, E69]"));
+            large.Clear();
+            Assert.That(large.ToString(), Is.EqualTo("[]"));
+        }
+
+        [Test]
+        public void ToString_InRecord_FormatsReadableValue()
+        {
+            var record = new EnumSetRecord("sample", EnumSet.Of(A, B));
+            Assert.That(record.ToString(), Is.EqualTo($"EnumSetRecord {{ Name = sample, Tags = [{B}, A] }}"));
+        }
+    }
+
     public enum SignedEnum
     {
         NegTwo = -2,

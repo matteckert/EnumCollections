@@ -337,6 +337,54 @@ public class ReadOnlyEnumCollectionsTests
             Assert.That(EnumSet.ComplementOf(EnumSet.ComplementOf(largeRo).AsReadOnly()).SetEquals(largeRo), Is.True);
         }
 
+        private sealed record ReadOnlyEnumSetRecord(string Name, ReadOnlyEnumSet<SmallEnum> Tags);
+
+        [Test]
+        public void ToString_DelegatesToUnderlyingSetAndReflectsMutations()
+        {
+            var emptySmall = EnumSet.NoneOf<SmallEnum>().AsReadOnly();
+            var emptyLarge = EnumSet.NoneOf<LargeEnum>().AsReadOnly();
+            var emptyEnum = EnumSet.NoneOf<EmptyEnum>().AsReadOnly();
+
+            Assert.That(emptySmall.ToString(), Is.EqualTo("[]"));
+            Assert.That(emptyLarge.ToString(), Is.EqualTo("[]"));
+            Assert.That(emptyEnum.ToString(), Is.EqualTo("[]"));
+            Assert.That(ReferenceEquals(emptySmall.ToString(), "[]"), Is.True);
+            Assert.That(ReferenceEquals(emptyLarge.ToString(), "[]"), Is.True);
+
+            var smallBacking = EnumSet.Of(A, D);
+            var smallRo = smallBacking.AsReadOnly();
+            Assert.That(smallRo.ToString(), Is.EqualTo($"[{B}, A]"));
+
+            smallBacking.Add(C);
+            Assert.That(smallRo.ToString(), Is.EqualTo($"[{B}, C, A]"));
+
+            smallBacking.Remove(A);
+            Assert.That(smallRo.ToString(), Is.EqualTo($"[{B}, C]"));
+
+            smallBacking.Clear();
+            Assert.That(smallRo.ToString(), Is.EqualTo("[]"));
+
+            // Alias deduplication
+            var aliasRo = EnumSet.Of(B, D).AsReadOnly();
+            Assert.That(aliasRo.ToString(), Is.EqualTo($"[{B}]"));
+
+            // Large (> 64) enum across buckets
+            var largeBacking = EnumSet.Of(E69, E00, E64, E03);
+            var largeRo = largeBacking.AsReadOnly();
+            Assert.That(largeRo.ToString(), Is.EqualTo("[E00, E03, E64, E69]"));
+
+            largeBacking.Remove(E64);
+            Assert.That(largeRo.ToString(), Is.EqualTo("[E00, E03, E69]"));
+
+            largeBacking.Clear();
+            Assert.That(largeRo.ToString(), Is.EqualTo("[]"));
+
+            // Synthesized record.ToString() formatting
+            var record = new ReadOnlyEnumSetRecord("readonly", EnumSet.Of(A, B).AsReadOnly());
+            Assert.That(record.ToString(), Is.EqualTo($"ReadOnlyEnumSetRecord {{ Name = readonly, Tags = [{B}, A] }}"));
+        }
+
         [Test]
         public void Foreach_AllocatesZeroBytes()
         {
