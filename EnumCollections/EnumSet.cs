@@ -302,9 +302,12 @@ public class EnumSet<T> : ISet<T>, IReadOnlySet<T>, IEnumBitmask<T> where T : st
         if (!EnumMetadata<T>.TryGetBitPosition(item, out var bit))
             return false;
 
-        return !EnumMetadata<T>.IsLarge
-            ? (_scalar & (1UL << bit)) != 0
-            : (_array![bit >> 6] & (1UL << bit)) != 0;
+        if (!EnumMetadata<T>.IsLarge)
+            return (_scalar & (1UL << bit)) != 0;
+
+        var bucket = (uint)bit >> 6;
+        Debug.Assert(bucket < (uint)_array!.Length);
+        return (Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(_array!), (nint)bucket) & (1UL << bit)) != 0;
     }
 
     /// <summary>
