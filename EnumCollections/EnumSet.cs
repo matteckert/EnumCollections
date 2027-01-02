@@ -775,6 +775,7 @@ public class EnumSet<T> : ISet<T>, IReadOnlySet<T>, IEnumBitmask<T> where T : st
         /// </summary>
         /// <returns><see langword="true"/> if the enumerator successfully advanced to the next element; otherwise, <see langword="false"/>.</returns>
         /// <exception cref="InvalidOperationException">The collection was modified after the enumerator was created.</exception>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public bool MoveNext()
         {
             if (_set is null)
@@ -790,7 +791,7 @@ public class EnumSet<T> : ISet<T>, IReadOnlySet<T>, IEnumBitmask<T> where T : st
 
                 var scalarBit = BitOperations.TrailingZeroCount(_currentMask);
                 _currentMask &= _currentMask - 1;
-                Current = EnumMetadata<T>.Values[scalarBit];
+                Current = EnumMetadata<T>.GetValueAt(scalarBit);
                 return true;
             }
 
@@ -801,15 +802,15 @@ public class EnumSet<T> : ISet<T>, IReadOnlySet<T>, IEnumBitmask<T> where T : st
             while (_currentMask == 0)
             {
                 var nextBucket = _bucketIndex + 1;
-                if (nextBucket >= array.Length)
+                if ((uint)nextBucket >= (uint)array.Length)
                     return false;
                 _bucketIndex = nextBucket;
                 _currentMask = array[nextBucket];
             }
 
-            var bit = BitOperations.TrailingZeroCount(_currentMask);
+            var bit = (_bucketIndex << 6) + BitOperations.TrailingZeroCount(_currentMask);
             _currentMask &= _currentMask - 1;
-            Current = EnumMetadata<T>.Values[(_bucketIndex << 6) + bit];
+            Current = EnumMetadata<T>.GetValueAt(bit);
             return true;
         }
 
@@ -1235,6 +1236,7 @@ public class EnumSet<T> : ISet<T>, IReadOnlySet<T>, IEnumBitmask<T> where T : st
     }
 
     [DoesNotReturn]
+    [MethodImpl(MethodImplOptions.NoInlining)]
     private static void ThrowCollectionModified() =>
         throw new InvalidOperationException("Collection was modified; enumeration operation may not execute.");
 
