@@ -226,6 +226,20 @@ public class EnumMetadataTests
         Max = long.MaxValue
     }
 
+    private enum LongUnboundedSparseNoZeroEnum : long
+    {
+        Low = 1_000L,
+        Mid = 5_000L,
+        High = 10_000L
+    }
+
+    private enum ULongUnboundedSparseNoExtremesEnum : ulong
+    {
+        Low = 1_000UL,
+        Mid = 5_000UL,
+        High = 10_000UL
+    }
+
     private enum UnboundedSparseAliasedEnum
     {
         Neg = -1_000,
@@ -340,11 +354,96 @@ public class EnumMetadataTests
         AssertUndefined((LinearProbeLargeSparseEnum)(-1));
         AssertUndefined((LinearProbeLargeSparseEnum)1);
         AssertUndefined((LinearProbeLargeSparseEnum)505);
+        AssertUndefined((LinearProbeLargeSparseEnum)int.MinValue);
+        AssertUndefined((LinearProbeLargeSparseEnum)int.MaxValue);
         AssertUndefined((LinearProbeLargeSparseEnum)(119 * 119 * 7 - 1));
         AssertUndefined((LinearProbeLargeSparseEnum)(119 * 119 * 7 + 1));
 
         var emptySlot = EnumMetadata<LinearProbeLargeSparseEnum>.HashTable!.First(static e => e.Bit < 0);
-        AssertUndefined((LinearProbeLargeSparseEnum)unchecked((int)emptySlot.Key));
+        Assert.That(emptySlot.Key, Is.EqualTo(0x8000_0000_0000_0000UL));
+    }
+
+    [Test]
+    public void PerfectHash_ImpossibleSentinel_And64BitSentinelGuard_HandleExtremeAndUndefinedValues()
+    {
+        const ulong impossibleSentinelKey = 0x8000_0000_0000_0000UL;
+
+        // <= 32-bit PerfectHash enums use the unreachable 64-bit sentinel key in all empty slots.
+        AssertPerfectHash<ShortExtremeEnum>();
+        Assert.That(EnumMetadata<ShortExtremeEnum>.HashTable!.Where(static e => e.Bit < 0).All(static e => e.Key == impossibleSentinelKey), Is.True);
+        AssertAllValuesRoundTrip<ShortExtremeEnum>();
+        AssertUndefined((ShortExtremeEnum)(-1));
+        AssertUndefined((ShortExtremeEnum)1);
+        AssertUndefined((ShortExtremeEnum)(short.MinValue + 1));
+        AssertUndefined((ShortExtremeEnum)(short.MaxValue - 1));
+
+        AssertPerfectHash<UShortExtremeEnum>();
+        Assert.That(EnumMetadata<UShortExtremeEnum>.HashTable!.Where(static e => e.Bit < 0).All(static e => e.Key == impossibleSentinelKey), Is.True);
+        AssertAllValuesRoundTrip<UShortExtremeEnum>();
+        AssertUndefined((UShortExtremeEnum)1);
+        AssertUndefined((UShortExtremeEnum)(ushort.MaxValue - 1));
+
+        AssertPerfectHash<DictionaryBoundary513NegativeEnum>();
+        Assert.That(EnumMetadata<DictionaryBoundary513NegativeEnum>.HashTable!.Where(static e => e.Bit < 0).All(static e => e.Key == impossibleSentinelKey), Is.True);
+        AssertAllValuesRoundTrip<DictionaryBoundary513NegativeEnum>();
+        AssertUndefined((DictionaryBoundary513NegativeEnum)0);
+        AssertUndefined((DictionaryBoundary513NegativeEnum)(-1));
+        AssertUndefined((DictionaryBoundary513NegativeEnum)int.MinValue);
+        AssertUndefined((DictionaryBoundary513NegativeEnum)int.MaxValue);
+
+        AssertPerfectHash<IntExtremeEnum>();
+        Assert.That(EnumMetadata<IntExtremeEnum>.HashTable!.Where(static e => e.Bit < 0).All(static e => e.Key == impossibleSentinelKey), Is.True);
+        AssertAllValuesRoundTrip<IntExtremeEnum>();
+        AssertUndefined((IntExtremeEnum)(-1));
+        AssertUndefined((IntExtremeEnum)1);
+        AssertUndefined((IntExtremeEnum)(int.MinValue + 1));
+        AssertUndefined((IntExtremeEnum)(int.MaxValue - 1));
+
+        AssertPerfectHash<UIntExtremeEnum>();
+        Assert.That(EnumMetadata<UIntExtremeEnum>.HashTable!.Where(static e => e.Bit < 0).All(static e => e.Key == impossibleSentinelKey), Is.True);
+        AssertAllValuesRoundTrip<UIntExtremeEnum>();
+        AssertUndefined((UIntExtremeEnum)1U);
+        AssertUndefined((UIntExtremeEnum)0x7FFF_FFFFU);
+        AssertUndefined((UIntExtremeEnum)0x8000_0000U);
+        AssertUndefined((UIntExtremeEnum)(uint.MaxValue - 1));
+
+        // 64-bit PerfectHash enums guard empty slots with entry.Bit >= 0 so even a lookup
+        // matching the chosen sentinelKey (or long.MinValue / ulong.MaxValue) returns false.
+        AssertPerfectHash<LongUnboundedSparseNoZeroEnum>();
+        AssertAllValuesRoundTrip<LongUnboundedSparseNoZeroEnum>();
+        var longSentinel = EnumMetadata<LongUnboundedSparseNoZeroEnum>.HashTable!.First(static e => e.Bit < 0).Key;
+        AssertUndefined((LongUnboundedSparseNoZeroEnum)unchecked((long)longSentinel));
+        AssertUndefined((LongUnboundedSparseNoZeroEnum)0L);
+        AssertUndefined((LongUnboundedSparseNoZeroEnum)(-1L));
+        AssertUndefined((LongUnboundedSparseNoZeroEnum)int.MinValue);
+        AssertUndefined((LongUnboundedSparseNoZeroEnum)int.MaxValue);
+        AssertUndefined((LongUnboundedSparseNoZeroEnum)long.MinValue);
+        AssertUndefined((LongUnboundedSparseNoZeroEnum)long.MaxValue);
+
+        AssertPerfectHash<ULongUnboundedSparseNoExtremesEnum>();
+        AssertAllValuesRoundTrip<ULongUnboundedSparseNoExtremesEnum>();
+        var uLongSentinel = EnumMetadata<ULongUnboundedSparseNoExtremesEnum>.HashTable!.First(static e => e.Bit < 0).Key;
+        AssertUndefined((ULongUnboundedSparseNoExtremesEnum)uLongSentinel);
+        AssertUndefined((ULongUnboundedSparseNoExtremesEnum)0UL);
+        AssertUndefined((ULongUnboundedSparseNoExtremesEnum)unchecked((ulong)-1L));
+        AssertUndefined((ULongUnboundedSparseNoExtremesEnum)impossibleSentinelKey);
+        AssertUndefined((ULongUnboundedSparseNoExtremesEnum)ulong.MaxValue);
+
+        AssertPerfectHash<LongExtremeDictionaryEnum>();
+        AssertAllValuesRoundTrip<LongExtremeDictionaryEnum>();
+        var longExtremeSentinel = EnumMetadata<LongExtremeDictionaryEnum>.HashTable!.First(static e => e.Bit < 0).Key;
+        AssertUndefined((LongExtremeDictionaryEnum)unchecked((long)longExtremeSentinel));
+        AssertUndefined((LongExtremeDictionaryEnum)0L);
+        AssertUndefined((LongExtremeDictionaryEnum)(-1L));
+        AssertUndefined((LongExtremeDictionaryEnum)int.MinValue);
+        AssertUndefined((LongExtremeDictionaryEnum)int.MaxValue);
+
+        AssertPerfectHash<ULongExtremeDictionaryEnum>();
+        AssertAllValuesRoundTrip<ULongExtremeDictionaryEnum>();
+        var uLongExtremeSentinel = EnumMetadata<ULongExtremeDictionaryEnum>.HashTable!.First(static e => e.Bit < 0).Key;
+        AssertUndefined((ULongExtremeDictionaryEnum)uLongExtremeSentinel);
+        AssertUndefined((ULongExtremeDictionaryEnum)impossibleSentinelKey);
+        AssertUndefined((ULongExtremeDictionaryEnum)1UL);
     }
 
     [Test]
