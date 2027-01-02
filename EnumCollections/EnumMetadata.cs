@@ -26,9 +26,11 @@ internal static class EnumMetadata<T> where T : struct, Enum
 {
     internal const int MaxSparseTableRange = 512;
     private const ulong FibonacciMultiplier = 0x9E3779B97F4A7C15UL;
+    private const ulong ImpossibleSentinelKey = 0x8000_0000_0000_0000UL;
     private const int MaxPerfectHashMultiplierAttempts = 128;
 
     internal static readonly TypeCode UnderlyingTypeCode = Type.GetTypeCode(typeof(T));
+    private static readonly bool HasImpossibleSentinel = UnderlyingTypeCode is not (TypeCode.Int64 or TypeCode.UInt64);
     private static readonly ulong MinValue;
     private static readonly ulong ValueCount;
     private static readonly ulong SparseTableLength;
@@ -96,7 +98,9 @@ internal static class EnumMetadata<T> where T : struct, Enum
         for (var i = 0; i < Values.Length; i++)
             keys[i] = ToUInt64(Values[i]);
 
-        var sentinelKey = FindSentinelKey(keys, unchecked(minU64 - 1));
+        var sentinelKey = HasImpossibleSentinel
+            ? ImpossibleSentinelKey
+            : FindSentinelKey(keys, unchecked(minU64 - 1));
         var tableSize2x = (int)BitOperations.RoundUpToPowerOf2((uint)Values.Length * 2);
 
         if (TryBuildPerfectHashTable(keys, sentinelKey, tableSize2x, out var hashTable, out var multiplier, out var shift)
@@ -166,9 +170,9 @@ internal static class EnumMetadata<T> where T : struct, Enum
         if (Mode == LookupMode.PerfectHash)
         {
             var u = ToUInt64(value);
-            var idx = (int)(unchecked(u * HashMultiplier) >> HashShift);
+            var idx = (nuint)(unchecked(u * HashMultiplier) >> HashShift);
             ref var entry = ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(HashTable!), idx);
-            if (entry.Key == u && entry.Bit >= 0)
+            if (entry.Key == u && (HasImpossibleSentinel || entry.Bit >= 0))
             {
                 bitPosition = entry.Bit;
                 return true;
@@ -190,8 +194,8 @@ internal static class EnumMetadata<T> where T : struct, Enum
     {
         var table = HashTable!;
         ref var start = ref MemoryMarshal.GetArrayDataReference(table);
-        var mask = HashMask;
-        var idx = (int)(unchecked(u * HashMultiplier) >> HashShift);
+        var mask = (nuint)HashMask;
+        var idx = (nuint)(unchecked(u * HashMultiplier) >> HashShift);
 
         while (true)
         {
