@@ -37,6 +37,7 @@ public class SmallEnumSetBenchmarks<T> where T : struct, Enum
     private T _missValue;
     private T _undefinedValue;
     private T _toggleValue;
+    private T[] _shuffledValues = null!;
 
     [GlobalSetup]
     public void Setup()
@@ -80,6 +81,9 @@ public class SmallEnumSetBenchmarks<T> where T : struct, Enum
         _missValue = values[1];
         _toggleValue = values[1];
         _undefinedValue = (T)Enum.ToObject(typeof(T), -1);
+
+        _shuffledValues = (T[])values.Clone();
+        new Random(42).Shuffle(_shuffledValues);
     }
 
     [Benchmark(Baseline = true)]
@@ -151,6 +155,42 @@ public class SmallEnumSetBenchmarks<T> where T : struct, Enum
     [BenchmarkCategory("ContainsUndefined")]
     public bool SmallEnumSet_ContainsUndefined() =>
         _smallEnumSet.Contains(_undefinedValue);
+
+    [Benchmark(Baseline = true)]
+    [BenchmarkCategory("ContainsBatch")]
+    public int HashSet_ContainsBatch()
+    {
+        var count = 0;
+        foreach (var value in _shuffledValues)
+            if (_hashSet.Contains(value))
+                count++;
+
+        return count;
+    }
+
+    [Benchmark]
+    [BenchmarkCategory("ContainsBatch")]
+    public int EnumSet_ContainsBatch()
+    {
+        var count = 0;
+        foreach (var value in _shuffledValues)
+            if (_enumSet.Contains(value))
+                count++;
+
+        return count;
+    }
+
+    [Benchmark]
+    [BenchmarkCategory("ContainsBatch")]
+    public int SmallEnumSet_ContainsBatch()
+    {
+        var count = 0;
+        foreach (var value in _shuffledValues)
+            if (_smallEnumSet.Contains(value))
+                count++;
+
+        return count;
+    }
 
     [Benchmark(Baseline = true)]
     [BenchmarkCategory("AddAndRemove")]

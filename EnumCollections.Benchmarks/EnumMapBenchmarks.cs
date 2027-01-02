@@ -14,6 +14,7 @@ namespace EnumCollections.Benchmarks;
 [GenericTypeArguments(typeof(BoundedSparseEnum))]
 [GenericTypeArguments(typeof(UnboundedSparseEnum))]
 [GenericTypeArguments(typeof(ContiguousLargeEnum))]
+[GenericTypeArguments(typeof(LargeUnboundedSparseEnum))]
 public class EnumMapBenchmarks<TKey> where TKey : struct, Enum
 {
     private EnumMap<TKey, int> _enumMap = null!;
