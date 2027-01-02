@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 
@@ -92,11 +93,25 @@ public class EnumMetadataTests
         Third = sbyte.MinValue + 2
     }
 
+    private enum SByteCrossingZeroContiguousEnum : sbyte
+    {
+        MinusTwo = -2,
+        MinusOne = -1,
+        Zero = 0,
+        One = 1
+    }
+
     private enum SByteExtremeSparseEnum : sbyte
     {
         Min = sbyte.MinValue,
         Zero = 0,
         Max = sbyte.MaxValue
+    }
+
+    private enum ByteExtremeContiguousEnum : byte
+    {
+        Penultimate = byte.MaxValue - 1,
+        Max = byte.MaxValue
     }
 
     private enum ByteExtremeSparseEnum : byte
@@ -106,11 +121,24 @@ public class EnumMetadataTests
         Max = byte.MaxValue
     }
 
+    private enum ShortExtremeContiguousEnum : short
+    {
+        Min = short.MinValue,
+        Next = short.MinValue + 1,
+        Third = short.MinValue + 2
+    }
+
     private enum ShortExtremeEnum : short
     {
         Min = short.MinValue,
         Zero = 0,
         Max = short.MaxValue
+    }
+
+    private enum UShortExtremeContiguousEnum : ushort
+    {
+        Penultimate = ushort.MaxValue - 1,
+        Max = ushort.MaxValue
     }
 
     private enum UShortExtremeEnum : ushort
@@ -120,6 +148,13 @@ public class EnumMetadataTests
         Max = ushort.MaxValue
     }
 
+    private enum IntExtremeContiguousEnum : int
+    {
+        Min = int.MinValue,
+        Next = int.MinValue + 1,
+        Third = int.MinValue + 2
+    }
+
     private enum IntExtremeEnum : int
     {
         Min = int.MinValue,
@@ -127,11 +162,26 @@ public class EnumMetadataTests
         Max = int.MaxValue
     }
 
+    private enum UIntExtremeContiguousEnum : uint
+    {
+        Penultimate = uint.MaxValue - 1,
+        Max = uint.MaxValue
+    }
+
     private enum UIntExtremeEnum : uint
     {
         Min = uint.MinValue,
         Mid = 1000,
         Max = uint.MaxValue
+    }
+
+    private enum SparseAliasedEnum
+    {
+        Neg = -5,
+        NegAlias = -5,
+        Zero = 0,
+        High = 10,
+        HighAlias = 10
     }
 
     private enum LongExtremeContiguousEnum : long
@@ -242,6 +292,12 @@ public class EnumMetadataTests
         AssertContiguous<ContiguousNegativeToPositiveEnum>();
         AssertContiguous<ContiguousNegativeAliasedEnum>();
         AssertContiguous<SByteExtremeContiguousEnum>();
+        AssertContiguous<SByteCrossingZeroContiguousEnum>();
+        AssertContiguous<ByteExtremeContiguousEnum>();
+        AssertContiguous<ShortExtremeContiguousEnum>();
+        AssertContiguous<UShortExtremeContiguousEnum>();
+        AssertContiguous<IntExtremeContiguousEnum>();
+        AssertContiguous<UIntExtremeContiguousEnum>();
         AssertContiguous<LongExtremeContiguousEnum>();
         AssertContiguous<ULongExtremeContiguousEnum>();
         AssertContiguous<EnumSetTests.LargeEnum>();
@@ -256,6 +312,7 @@ public class EnumMetadataTests
         AssertSparseTable<SparseBoundary512NegativeEnum>(expectedTableLength: 513);
         AssertSparseTable<SByteExtremeSparseEnum>(expectedTableLength: 256);
         AssertSparseTable<ByteExtremeSparseEnum>(expectedTableLength: 256);
+        AssertSparseTable<SparseAliasedEnum>(expectedTableLength: 16);
     }
 
     [Test]
@@ -449,6 +506,171 @@ public class EnumMetadataTests
         AssertUndefined((LongExtremeContiguousEnum)(long.MinValue + 2));
         AssertUndefined((ULongExtremeContiguousEnum)0UL);
         AssertUndefined((ULongExtremeContiguousEnum)(ulong.MaxValue - 2));
+    }
+
+    [Test]
+    public void FromUInt64_AllEightUnderlyingTypes_RoundTripsBoundaryAndNegativeValues()
+    {
+        // sbyte
+        Assert.That(EnumMetadata<SByteExtremeSparseEnum>.FromUInt64(unchecked((ulong)(long)sbyte.MinValue)), Is.EqualTo(SByteExtremeSparseEnum.Min));
+        Assert.That(EnumMetadata<SByteCrossingZeroContiguousEnum>.FromUInt64(unchecked((ulong)-1L)), Is.EqualTo(SByteCrossingZeroContiguousEnum.MinusOne));
+        Assert.That(EnumMetadata<SByteExtremeSparseEnum>.FromUInt64(0UL), Is.EqualTo(SByteExtremeSparseEnum.Zero));
+        Assert.That(EnumMetadata<SByteExtremeSparseEnum>.FromUInt64((ulong)sbyte.MaxValue), Is.EqualTo(SByteExtremeSparseEnum.Max));
+
+        // byte
+        Assert.That(EnumMetadata<ByteExtremeSparseEnum>.FromUInt64(byte.MinValue), Is.EqualTo(ByteExtremeSparseEnum.Min));
+        Assert.That(EnumMetadata<ByteExtremeSparseEnum>.FromUInt64(128UL), Is.EqualTo(ByteExtremeSparseEnum.Mid));
+        Assert.That(EnumMetadata<ByteExtremeSparseEnum>.FromUInt64(byte.MaxValue), Is.EqualTo(ByteExtremeSparseEnum.Max));
+
+        // short
+        Assert.That(EnumMetadata<ShortExtremeEnum>.FromUInt64(unchecked((ulong)(long)short.MinValue)), Is.EqualTo(ShortExtremeEnum.Min));
+        Assert.That(EnumMetadata<ShortExtremeEnum>.FromUInt64(0UL), Is.EqualTo(ShortExtremeEnum.Zero));
+        Assert.That(EnumMetadata<ShortExtremeEnum>.FromUInt64((ulong)short.MaxValue), Is.EqualTo(ShortExtremeEnum.Max));
+
+        // ushort
+        Assert.That(EnumMetadata<UShortExtremeEnum>.FromUInt64(ushort.MinValue), Is.EqualTo(UShortExtremeEnum.Min));
+        Assert.That(EnumMetadata<UShortExtremeEnum>.FromUInt64(30000UL), Is.EqualTo(UShortExtremeEnum.Mid));
+        Assert.That(EnumMetadata<UShortExtremeEnum>.FromUInt64(ushort.MaxValue), Is.EqualTo(UShortExtremeEnum.Max));
+
+        // int (including negative bounds and aliases)
+        Assert.That(EnumMetadata<IntExtremeEnum>.FromUInt64(unchecked((ulong)(long)int.MinValue)), Is.EqualTo(IntExtremeEnum.Min));
+        Assert.That(EnumMetadata<ContiguousNegativeAliasedEnum>.FromUInt64(unchecked((ulong)-1L)), Is.EqualTo(ContiguousNegativeAliasedEnum.MinusOne));
+        Assert.That(EnumMetadata<ContiguousNegativeAliasedEnum>.FromUInt64(unchecked((ulong)-1L)), Is.EqualTo(ContiguousNegativeAliasedEnum.MinusOneAlias));
+        Assert.That(EnumMetadata<IntExtremeEnum>.FromUInt64(0UL), Is.EqualTo(IntExtremeEnum.Zero));
+        Assert.That(EnumMetadata<IntExtremeEnum>.FromUInt64((ulong)int.MaxValue), Is.EqualTo(IntExtremeEnum.Max));
+
+        // uint
+        Assert.That(EnumMetadata<UIntExtremeEnum>.FromUInt64(uint.MinValue), Is.EqualTo(UIntExtremeEnum.Min));
+        Assert.That(EnumMetadata<UIntExtremeEnum>.FromUInt64(1000UL), Is.EqualTo(UIntExtremeEnum.Mid));
+        Assert.That(EnumMetadata<UIntExtremeEnum>.FromUInt64(uint.MaxValue), Is.EqualTo(UIntExtremeEnum.Max));
+
+        // long
+        Assert.That(EnumMetadata<LongExtremeDictionaryEnum>.FromUInt64(unchecked((ulong)long.MinValue)), Is.EqualTo(LongExtremeDictionaryEnum.Min));
+        Assert.That(EnumMetadata<SignedBoundaryHashEnum>.FromUInt64(unchecked((ulong)-1L)), Is.EqualTo(SignedBoundaryHashEnum.MinusOne));
+        Assert.That(EnumMetadata<SignedBoundaryHashEnum>.FromUInt64(0UL), Is.EqualTo(SignedBoundaryHashEnum.Zero));
+        Assert.That(EnumMetadata<LongExtremeDictionaryEnum>.FromUInt64((ulong)long.MaxValue), Is.EqualTo(LongExtremeDictionaryEnum.Max));
+
+        // ulong
+        Assert.That(EnumMetadata<ULongExtremeDictionaryEnum>.FromUInt64(ulong.MinValue), Is.EqualTo(ULongExtremeDictionaryEnum.Min));
+        Assert.That(EnumMetadata<ULongExtremeContiguousEnum>.FromUInt64(ulong.MaxValue - 1), Is.EqualTo(ULongExtremeContiguousEnum.Penultimate));
+        Assert.That(EnumMetadata<ULongExtremeDictionaryEnum>.FromUInt64(ulong.MaxValue), Is.EqualTo(ULongExtremeDictionaryEnum.Max));
+    }
+
+    [Test]
+    public void GetValueAt_MatchesValuesArrayAcrossAllModesAndUnderlyingTypes()
+    {
+        // Contiguous across all 8 underlying integer types, negative bounds, aliases, and >64 values
+        AssertGetValueAtMatchesValues<SingleValueEnum>();
+        AssertGetValueAtMatchesValues<ContiguousZeroBasedEnum>();
+        AssertGetValueAtMatchesValues<ContiguousNonZeroStartEnum>();
+        AssertGetValueAtMatchesValues<ContiguousNegativeToPositiveEnum>();
+        AssertGetValueAtMatchesValues<ContiguousNegativeAliasedEnum>();
+        AssertGetValueAtMatchesValues<SByteExtremeContiguousEnum>();
+        AssertGetValueAtMatchesValues<SByteCrossingZeroContiguousEnum>();
+        AssertGetValueAtMatchesValues<ByteExtremeContiguousEnum>();
+        AssertGetValueAtMatchesValues<ShortExtremeContiguousEnum>();
+        AssertGetValueAtMatchesValues<UShortExtremeContiguousEnum>();
+        AssertGetValueAtMatchesValues<IntExtremeContiguousEnum>();
+        AssertGetValueAtMatchesValues<UIntExtremeContiguousEnum>();
+        AssertGetValueAtMatchesValues<LongExtremeContiguousEnum>();
+        AssertGetValueAtMatchesValues<ULongExtremeContiguousEnum>();
+        AssertGetValueAtMatchesValues<EnumSetTests.LargeEnum>();
+
+        // SparseTable
+        AssertGetValueAtMatchesValues<SparseSmallEnum>();
+        AssertGetValueAtMatchesValues<SparseNegativeEnum>();
+        AssertGetValueAtMatchesValues<SparseBoundary512Enum>();
+        AssertGetValueAtMatchesValues<SparseBoundary512NegativeEnum>();
+        AssertGetValueAtMatchesValues<SByteExtremeSparseEnum>();
+        AssertGetValueAtMatchesValues<ByteExtremeSparseEnum>();
+        AssertGetValueAtMatchesValues<SparseAliasedEnum>();
+
+        // PerfectHash
+        AssertGetValueAtMatchesValues<DictionaryBoundary513Enum>();
+        AssertGetValueAtMatchesValues<DictionaryBoundary513NegativeEnum>();
+        AssertGetValueAtMatchesValues<ShortExtremeEnum>();
+        AssertGetValueAtMatchesValues<UShortExtremeEnum>();
+        AssertGetValueAtMatchesValues<IntExtremeEnum>();
+        AssertGetValueAtMatchesValues<UIntExtremeEnum>();
+        AssertGetValueAtMatchesValues<LongExtremeDictionaryEnum>();
+        AssertGetValueAtMatchesValues<ULongExtremeDictionaryEnum>();
+        AssertGetValueAtMatchesValues<SentinelCollisionULongEnum>();
+        AssertGetValueAtMatchesValues<SignedBoundaryHashEnum>();
+        AssertGetValueAtMatchesValues<UnboundedSparseAliasedEnum>();
+
+        // LinearProbe
+        AssertGetValueAtMatchesValues<LinearProbeLargeSparseEnum>();
+    }
+
+    [Test]
+    public void AllFiveEnumerators_PreserveExactOrderAcrossAllModesAndUnderlyingTypes()
+    {
+        AssertAllEnumeratorsOrder<SByteExtremeContiguousEnum>();
+        AssertAllEnumeratorsOrder<SByteCrossingZeroContiguousEnum>();
+        AssertAllEnumeratorsOrder<ByteExtremeContiguousEnum>();
+        AssertAllEnumeratorsOrder<ShortExtremeContiguousEnum>();
+        AssertAllEnumeratorsOrder<UShortExtremeContiguousEnum>();
+        AssertAllEnumeratorsOrder<IntExtremeContiguousEnum>();
+        AssertAllEnumeratorsOrder<UIntExtremeContiguousEnum>();
+        AssertAllEnumeratorsOrder<LongExtremeContiguousEnum>();
+        AssertAllEnumeratorsOrder<ULongExtremeContiguousEnum>();
+        AssertAllEnumeratorsOrder<ContiguousNegativeAliasedEnum>();
+        AssertAllEnumeratorsOrder<EnumSetTests.LargeEnum>();
+        AssertAllEnumeratorsOrder<SparseAliasedEnum>();
+        AssertAllEnumeratorsOrder<UnboundedSparseAliasedEnum>();
+        AssertAllEnumeratorsOrder<SignedBoundaryHashEnum>();
+        AssertAllEnumeratorsOrder<LinearProbeLargeSparseEnum>();
+    }
+
+    private static void AssertGetValueAtMatchesValues<T>() where T : struct, Enum
+    {
+        var values = EnumMetadata<T>.Values;
+        for (var i = 0; i < values.Length; i++)
+            Assert.That(EnumMetadata<T>.GetValueAt(i), Is.EqualTo(values[i]), $"{typeof(T).Name}[{i}]");
+    }
+
+    private static void AssertAllEnumeratorsOrder<T>() where T : struct, Enum
+    {
+        var expected = EnumMetadata<T>.Values;
+        var expectedValues = Enumerable.Range(0, expected.Length).ToArray();
+        var expectedPairs = expected.Select((k, i) => new KeyValuePair<T, int>(k, i)).ToArray();
+
+        // EnumSet<T>.Enumerator
+        var set = EnumSet.AllOf<T>();
+        var setItems = new List<T>(expected.Length);
+        foreach (var item in set)
+            setItems.Add(item);
+        Assert.That(setItems, Is.EqualTo(expected), $"EnumSet<{typeof(T).Name}>");
+
+        // SmallEnumSet<T>.Enumerator
+        if (!EnumMetadata<T>.IsLarge)
+        {
+            var smallSet = SmallEnumSet.AllOf<T>();
+            var smallItems = new List<T>(expected.Length);
+            foreach (var item in smallSet)
+                smallItems.Add(item);
+            Assert.That(smallItems, Is.EqualTo(expected), $"SmallEnumSet<{typeof(T).Name}>");
+        }
+
+        // EnumMap<T, int> enumerators (pairs, keys, values)
+        var map = new EnumMap<T, int>();
+        for (var i = expected.Length - 1; i >= 0; i--)
+            map.Add(expected[i], i);
+
+        var pairs = new List<KeyValuePair<T, int>>(expected.Length);
+        foreach (var kvp in map)
+            pairs.Add(kvp);
+        Assert.That(pairs, Is.EqualTo(expectedPairs), $"EnumMap<{typeof(T).Name}, int>");
+
+        var keys = new List<T>(expected.Length);
+        foreach (var key in map.Keys)
+            keys.Add(key);
+        Assert.That(keys, Is.EqualTo(expected), $"EnumMap<{typeof(T).Name}, int>.Keys");
+
+        var vals = new List<int>(expected.Length);
+        foreach (var val in map.Values)
+            vals.Add(val);
+        Assert.That(vals, Is.EqualTo(expectedValues), $"EnumMap<{typeof(T).Name}, int>.Values");
     }
 
     private static void AssertContiguous<T>() where T : struct, Enum

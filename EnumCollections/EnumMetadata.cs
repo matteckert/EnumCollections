@@ -117,6 +117,19 @@ internal static class EnumMetadata<T> where T : struct, Enum
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static T GetValueAt(int bit)
+    {
+        if (Mode == LookupMode.Contiguous)
+        {
+            Debug.Assert((uint)bit < ValueCount);
+            return FromUInt64(unchecked(MinValue + (ulong)(uint)bit));
+        }
+
+        Debug.Assert((uint)bit < (uint)Values.Length);
+        return Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(Values), (nint)(uint)bit);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static bool TryGetBitPosition(T value, out int bitPosition)
     {
         if (Mode == LookupMode.Contiguous)
@@ -292,6 +305,50 @@ internal static class EnumMetadata<T> where T : struct, Enum
         }
 
         return table;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static T FromUInt64(ulong value)
+    {
+        if (UnderlyingTypeCode == TypeCode.Int32)
+        {
+            var v = unchecked((int)value);
+            return Unsafe.As<int, T>(ref v);
+        }
+        if (UnderlyingTypeCode == TypeCode.Byte)
+        {
+            var v = unchecked((byte)value);
+            return Unsafe.As<byte, T>(ref v);
+        }
+        if (UnderlyingTypeCode == TypeCode.SByte)
+        {
+            var v = unchecked((sbyte)value);
+            return Unsafe.As<sbyte, T>(ref v);
+        }
+        if (UnderlyingTypeCode == TypeCode.Int16)
+        {
+            var v = unchecked((short)value);
+            return Unsafe.As<short, T>(ref v);
+        }
+        if (UnderlyingTypeCode == TypeCode.UInt16)
+        {
+            var v = unchecked((ushort)value);
+            return Unsafe.As<ushort, T>(ref v);
+        }
+        if (UnderlyingTypeCode == TypeCode.UInt32)
+        {
+            var v = unchecked((uint)value);
+            return Unsafe.As<uint, T>(ref v);
+        }
+        if (UnderlyingTypeCode == TypeCode.Int64)
+        {
+            var v = unchecked((long)value);
+            return Unsafe.As<long, T>(ref v);
+        }
+        if (UnderlyingTypeCode == TypeCode.UInt64)
+            return Unsafe.As<ulong, T>(ref value);
+
+        throw new NotSupportedException($"Unsupported enum underlying type '{typeof(T).GetEnumUnderlyingType()}'.");
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

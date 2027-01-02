@@ -792,7 +792,7 @@ public readonly struct SmallEnumSet<T> : IReadOnlySet<T>, IEquatable<SmallEnumSe
 
             var bit = BitOperations.TrailingZeroCount(_remaining);
             _remaining &= _remaining - 1;
-            _current = EnumMetadata<T>.Values[bit];
+            _current = EnumMetadata<T>.GetValueAt(bit);
             return true;
         }
 

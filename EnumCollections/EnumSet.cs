@@ -758,7 +758,9 @@ public class EnumSet<T> : ISet<T>, IReadOnlySet<T>, IEnumBitmask<T> where T : st
             _set = set;
             _version = set._version;
             _bucketIndex = 0;
-            _currentMask = set._array is { Length: > 0 } arr ? arr[0] : set._scalar;
+            _currentMask = !EnumMetadata<T>.IsLarge
+                ? set._scalar
+                : set._array is { Length: > 0 } arr ? arr[0] : 0UL;
             Current = default;
         }
 
@@ -775,6 +777,7 @@ public class EnumSet<T> : ISet<T>, IReadOnlySet<T>, IEnumBitmask<T> where T : st
         /// </summary>
         /// <returns><see langword="true"/> if the enumerator successfully advanced to the next element; otherwise, <see langword="false"/>.</returns>
         /// <exception cref="InvalidOperationException">The collection was modified after the enumerator was created.</exception>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public bool MoveNext()
         {
             if (_set is null)
@@ -790,26 +793,29 @@ public class EnumSet<T> : ISet<T>, IReadOnlySet<T>, IEnumBitmask<T> where T : st
 
                 var scalarBit = BitOperations.TrailingZeroCount(_currentMask);
                 _currentMask &= _currentMask - 1;
-                Current = EnumMetadata<T>.Values[scalarBit];
+                Current = EnumMetadata<T>.GetValueAt(scalarBit);
                 return true;
             }
 
-            var array = _set._array;
-            if (array is null)
-                return false;
-
-            while (_currentMask == 0)
+            if (_currentMask == 0)
             {
-                var nextBucket = _bucketIndex + 1;
-                if (nextBucket >= array.Length)
+                var array = _set._array;
+                if (array is null)
                     return false;
-                _bucketIndex = nextBucket;
-                _currentMask = array[nextBucket];
+
+                do
+                {
+                    var nextBucket = _bucketIndex + 1;
+                    if ((uint)nextBucket >= (uint)array.Length)
+                        return false;
+                    _bucketIndex = nextBucket;
+                    _currentMask = array[nextBucket];
+                } while (_currentMask == 0);
             }
 
-            var bit = BitOperations.TrailingZeroCount(_currentMask);
+            var bit = (_bucketIndex << 6) + BitOperations.TrailingZeroCount(_currentMask);
             _currentMask &= _currentMask - 1;
-            Current = EnumMetadata<T>.Values[(_bucketIndex << 6) + bit];
+            Current = EnumMetadata<T>.GetValueAt(bit);
             return true;
         }
 
@@ -826,9 +832,9 @@ public class EnumSet<T> : ISet<T>, IReadOnlySet<T>, IEnumBitmask<T> where T : st
                 ThrowCollectionModified();
 
             _bucketIndex = 0;
-            _currentMask = _set._array is { Length: > 0 } arr
-                ? arr[0]
-                : _set._scalar;
+            _currentMask = !EnumMetadata<T>.IsLarge
+                ? _set._scalar
+                : _set._array is { Length: > 0 } arr ? arr[0] : 0UL;
             Current = default;
         }
 

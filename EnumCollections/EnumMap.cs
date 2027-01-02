@@ -563,7 +563,9 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
             _map = map;
             _version = map._version;
             _bucketIndex = 0;
-            _currentMask = map._array is { Length: > 0 } arr ? arr[0] : map._scalar;
+            _currentMask = !EnumMetadata<TKey>.IsLarge
+                ? map._scalar
+                : map._array is { Length: > 0 } arr ? arr[0] : 0UL;
             Current = default;
         }
 
@@ -580,6 +582,7 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
         /// </summary>
         /// <returns><see langword="true"/> if the enumerator successfully advanced to the next entry; otherwise, <see langword="false"/>.</returns>
         /// <exception cref="InvalidOperationException">The collection was modified after the enumerator was created.</exception>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public bool MoveNext()
         {
             if (_map is null)
@@ -595,26 +598,35 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
 
                 var scalarBit = BitOperations.TrailingZeroCount(_currentMask);
                 _currentMask &= _currentMask - 1;
-                Current = new KeyValuePair<TKey, TValue>(EnumMetadata<TKey>.Values[scalarBit], _map._values[scalarBit]);
+                Debug.Assert((uint)scalarBit < (uint)_map._values.Length);
+                Current = new KeyValuePair<TKey, TValue>(
+                    EnumMetadata<TKey>.GetValueAt(scalarBit),
+                    Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(_map._values), (nint)(uint)scalarBit));
                 return true;
             }
 
-            var array = _map._array;
-            if (array is null)
-                return false;
-
-            while (_currentMask == 0)
+            if (_currentMask == 0)
             {
-                var nextBucket = _bucketIndex + 1;
-                if (nextBucket >= array.Length)
+                var array = _map._array;
+                if (array is null)
                     return false;
-                _bucketIndex = nextBucket;
-                _currentMask = array[nextBucket];
+
+                do
+                {
+                    var nextBucket = _bucketIndex + 1;
+                    if ((uint)nextBucket >= (uint)array.Length)
+                        return false;
+                    _bucketIndex = nextBucket;
+                    _currentMask = array[nextBucket];
+                } while (_currentMask == 0);
             }
 
             var bit = (_bucketIndex << 6) + BitOperations.TrailingZeroCount(_currentMask);
             _currentMask &= _currentMask - 1;
-            Current = new KeyValuePair<TKey, TValue>(EnumMetadata<TKey>.Values[bit], _map._values[bit]);
+            Debug.Assert((uint)bit < (uint)_map._values.Length);
+            Current = new KeyValuePair<TKey, TValue>(
+                EnumMetadata<TKey>.GetValueAt(bit),
+                Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(_map._values), (nint)(uint)bit));
             return true;
         }
 
@@ -631,9 +643,9 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
                 ThrowCollectionModified();
 
             _bucketIndex = 0;
-            _currentMask = _map._array is { Length: > 0 } arr
-                ? arr[0]
-                : _map._scalar;
+            _currentMask = !EnumMetadata<TKey>.IsLarge
+                ? _map._scalar
+                : _map._array is { Length: > 0 } arr ? arr[0] : 0UL;
             Current = default;
         }
 
@@ -789,7 +801,9 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
                 _map = map;
                 _version = map._version;
                 _bucketIndex = 0;
-                _currentMask = map._array is { Length: > 0 } arr ? arr[0] : map._scalar;
+                _currentMask = !EnumMetadata<TKey>.IsLarge
+                    ? map._scalar
+                    : map._array is { Length: > 0 } arr ? arr[0] : 0UL;
                 Current = default;
             }
 
@@ -806,6 +820,7 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
             /// </summary>
             /// <returns><see langword="true"/> if the enumerator successfully advanced to the next key; otherwise, <see langword="false"/>.</returns>
             /// <exception cref="InvalidOperationException">The collection was modified after the enumerator was created.</exception>
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public bool MoveNext()
             {
                 if (_map is null)
@@ -821,26 +836,29 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
 
                     var scalarBit = BitOperations.TrailingZeroCount(_currentMask);
                     _currentMask &= _currentMask - 1;
-                    Current = EnumMetadata<TKey>.Values[scalarBit];
+                    Current = EnumMetadata<TKey>.GetValueAt(scalarBit);
                     return true;
                 }
 
-                var array = _map._array;
-                if (array is null)
-                    return false;
-
-                while (_currentMask == 0)
+                if (_currentMask == 0)
                 {
-                    var nextBucket = _bucketIndex + 1;
-                    if (nextBucket >= array.Length)
+                    var array = _map._array;
+                    if (array is null)
                         return false;
-                    _bucketIndex = nextBucket;
-                    _currentMask = array[nextBucket];
+
+                    do
+                    {
+                        var nextBucket = _bucketIndex + 1;
+                        if ((uint)nextBucket >= (uint)array.Length)
+                            return false;
+                        _bucketIndex = nextBucket;
+                        _currentMask = array[nextBucket];
+                    } while (_currentMask == 0);
                 }
 
-                var bit = BitOperations.TrailingZeroCount(_currentMask);
+                var bit = (_bucketIndex << 6) + BitOperations.TrailingZeroCount(_currentMask);
                 _currentMask &= _currentMask - 1;
-                Current = EnumMetadata<TKey>.Values[(_bucketIndex << 6) + bit];
+                Current = EnumMetadata<TKey>.GetValueAt(bit);
                 return true;
             }
 
@@ -857,9 +875,9 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
                     ThrowCollectionModified();
 
                 _bucketIndex = 0;
-                _currentMask = _map._array is { Length: > 0 } arr
-                    ? arr[0]
-                    : _map._scalar;
+                _currentMask = !EnumMetadata<TKey>.IsLarge
+                    ? _map._scalar
+                    : _map._array is { Length: > 0 } arr ? arr[0] : 0UL;
                 Current = default;
             }
 
@@ -959,7 +977,9 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
                 _map = map;
                 _version = map._version;
                 _bucketIndex = 0;
-                _currentMask = map._array is { Length: > 0 } arr ? arr[0] : map._scalar;
+                _currentMask = !EnumMetadata<TKey>.IsLarge
+                    ? map._scalar
+                    : map._array is { Length: > 0 } arr ? arr[0] : 0UL;
                 Current = default!;
             }
 
@@ -976,6 +996,7 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
             /// </summary>
             /// <returns><see langword="true"/> if the enumerator successfully advanced to the next value; otherwise, <see langword="false"/>.</returns>
             /// <exception cref="InvalidOperationException">The collection was modified after the enumerator was created.</exception>
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public bool MoveNext()
             {
                 if (_map is null)
@@ -991,26 +1012,31 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
 
                     var scalarBit = BitOperations.TrailingZeroCount(_currentMask);
                     _currentMask &= _currentMask - 1;
-                    Current = _map._values[scalarBit];
+                    Debug.Assert((uint)scalarBit < (uint)_map._values.Length);
+                    Current = Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(_map._values), (nint)(uint)scalarBit);
                     return true;
                 }
 
-                var array = _map._array;
-                if (array is null)
-                    return false;
-
-                while (_currentMask == 0)
+                if (_currentMask == 0)
                 {
-                    var nextBucket = _bucketIndex + 1;
-                    if (nextBucket >= array.Length)
+                    var array = _map._array;
+                    if (array is null)
                         return false;
-                    _bucketIndex = nextBucket;
-                    _currentMask = array[nextBucket];
+
+                    do
+                    {
+                        var nextBucket = _bucketIndex + 1;
+                        if ((uint)nextBucket >= (uint)array.Length)
+                            return false;
+                        _bucketIndex = nextBucket;
+                        _currentMask = array[nextBucket];
+                    } while (_currentMask == 0);
                 }
 
                 var bit = (_bucketIndex << 6) + BitOperations.TrailingZeroCount(_currentMask);
                 _currentMask &= _currentMask - 1;
-                Current = _map._values[bit];
+                Debug.Assert((uint)bit < (uint)_map._values.Length);
+                Current = Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(_map._values), (nint)(uint)bit);
                 return true;
             }
 
@@ -1027,9 +1053,9 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
                     ThrowCollectionModified();
 
                 _bucketIndex = 0;
-                _currentMask = _map._array is { Length: > 0 } arr
-                    ? arr[0]
-                    : _map._scalar;
+                _currentMask = !EnumMetadata<TKey>.IsLarge
+                    ? _map._scalar
+                    : _map._array is { Length: > 0 } arr ? arr[0] : 0UL;
                 Current = default!;
             }
 
