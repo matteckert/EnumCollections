@@ -236,13 +236,14 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
             Debug.Assert((uint)bit < (uint)_values.Length);
             return Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(_values), (nint)(uint)bit);
         }
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         set
         {
             if (!EnumMetadata<TKey>.TryGetBitPosition(key, out var bit))
-                throw new ArgumentOutOfRangeException(nameof(key), key, $"Value '{key}' is not a defined member of enum '{typeof(TKey).Name}'.");
+                ThrowUndefinedKey(key);
 
             SetBit(bit);
-            _values[bit] = value;
+            _values[(uint)bit] = value;
             _version++;
         }
     }
@@ -278,16 +279,33 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
     /// <param name="value">The value to associate with <paramref name="key"/>.</param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="key"/> is not a defined member of <typeparamref name="TKey"/>.</exception>
     /// <exception cref="ArgumentException">An entry with <paramref name="key"/> already exists in the map.</exception>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Add(TKey key, TValue value)
     {
         if (!EnumMetadata<TKey>.TryGetBitPosition(key, out var bit))
-            throw new ArgumentOutOfRangeException(nameof(key), key, $"Value '{key}' is not a defined member of enum '{typeof(TKey).Name}'.");
+            ThrowUndefinedKey(key);
 
-        if (IsBitSet(bit))
-            throw new ArgumentException($"An item with the same key has already been added. Key: {key}", nameof(key));
+        var mask = 1UL << bit;
+        if (!EnumMetadata<TKey>.IsLarge)
+        {
+            var prev = _scalar;
+            if ((prev & mask) != 0)
+                ThrowDuplicateKey(key);
 
-        SetBit(bit);
-        _values[bit] = value;
+            _scalar = prev | mask;
+        }
+        else
+        {
+            var array = _array!;
+            var bucket = (uint)bit >> 6;
+            var prev = array[bucket];
+            if ((prev & mask) != 0)
+                ThrowDuplicateKey(key);
+
+            array[bucket] = prev | mask;
+        }
+
+        _values[(uint)bit] = value;
         _version++;
     }
 
@@ -298,16 +316,33 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
     /// <param name="value">The value to associate with <paramref name="key"/>.</param>
     /// <returns><see langword="true"/> if the key/value pair was added; <see langword="false"/> if <paramref name="key"/> is already present.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="key"/> is not a defined member of <typeparamref name="TKey"/>.</exception>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool TryAdd(TKey key, TValue value)
     {
         if (!EnumMetadata<TKey>.TryGetBitPosition(key, out var bit))
-            throw new ArgumentOutOfRangeException(nameof(key), key, $"Value '{key}' is not a defined member of enum '{typeof(TKey).Name}'.");
+            ThrowUndefinedKey(key);
 
-        if (IsBitSet(bit))
-            return false;
+        var mask = 1UL << bit;
+        if (!EnumMetadata<TKey>.IsLarge)
+        {
+            var prev = _scalar;
+            if ((prev & mask) != 0)
+                return false;
 
-        SetBit(bit);
-        _values[bit] = value;
+            _scalar = prev | mask;
+        }
+        else
+        {
+            var array = _array!;
+            var bucket = (uint)bit >> 6;
+            var prev = array[bucket];
+            if ((prev & mask) != 0)
+                return false;
+
+            array[bucket] = prev | mask;
+        }
+
+        _values[(uint)bit] = value;
         _version++;
         return true;
     }
@@ -385,14 +420,34 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
     /// </summary>
     /// <param name="key">The enum key to remove. Undefined values return <see langword="false"/>.</param>
     /// <returns><see langword="true"/> if the entry was found and removed; otherwise, <see langword="false"/>.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool Remove(TKey key)
     {
-        if (!EnumMetadata<TKey>.TryGetBitPosition(key, out var bit) || !IsBitSet(bit))
+        if (!EnumMetadata<TKey>.TryGetBitPosition(key, out var bit))
             return false;
 
-        ClearBit(bit);
+        var mask = 1UL << bit;
+        if (!EnumMetadata<TKey>.IsLarge)
+        {
+            var prev = _scalar;
+            if ((prev & mask) == 0)
+                return false;
+
+            _scalar = prev & ~mask;
+        }
+        else
+        {
+            var array = _array!;
+            var bucket = (uint)bit >> 6;
+            var prev = array[bucket];
+            if ((prev & mask) == 0)
+                return false;
+
+            array[bucket] = prev & ~mask;
+        }
+
         if (RuntimeHelpers.IsReferenceOrContainsReferences<TValue>())
-            _values[bit] = default!;
+            _values[(uint)bit] = default!;
         _version++;
         return true;
     }
@@ -403,18 +458,46 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
     /// <param name="key">The enum key to remove. Undefined values return <see langword="false"/>.</param>
     /// <param name="value">When this method returns, contains the removed value if <paramref name="key"/> was found; otherwise, the default value for <typeparamref name="TValue"/>.</param>
     /// <returns><see langword="true"/> if the entry was found and removed; otherwise, <see langword="false"/>.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool Remove(TKey key, [MaybeNullWhen(false)] out TValue value)
     {
-        if (!EnumMetadata<TKey>.TryGetBitPosition(key, out var bit) || !IsBitSet(bit))
+        if (!EnumMetadata<TKey>.TryGetBitPosition(key, out var bit))
         {
             value = default;
             return false;
         }
 
-        value = _values[bit];
-        ClearBit(bit);
+        var mask = 1UL << bit;
+        if (!EnumMetadata<TKey>.IsLarge)
+        {
+            var prev = _scalar;
+            if ((prev & mask) == 0)
+            {
+                value = default;
+                return false;
+            }
+
+            _scalar = prev & ~mask;
+        }
+        else
+        {
+            var array = _array!;
+            var bucket = (uint)bit >> 6;
+            var prev = array[bucket];
+            if ((prev & mask) == 0)
+            {
+                value = default;
+                return false;
+            }
+
+            array[bucket] = prev & ~mask;
+        }
+
+        var values = _values;
+        var index = (uint)bit;
+        value = values[index];
         if (RuntimeHelpers.IsReferenceOrContainsReferences<TValue>())
-            _values[bit] = default!;
+            values[index] = default!;
         _version++;
         return true;
     }
@@ -475,12 +558,14 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
         if (!EnumMetadata<TKey>.TryGetBitPosition(item.Key, out var bit) || !IsBitSet(bit))
             return false;
 
-        if (!EqualityComparer<TValue>.Default.Equals(_values[bit], item.Value))
+        var values = _values;
+        var index = (uint)bit;
+        if (!EqualityComparer<TValue>.Default.Equals(values[index], item.Value))
             return false;
 
         ClearBit(bit);
         if (RuntimeHelpers.IsReferenceOrContainsReferences<TValue>())
-            _values[bit] = default!;
+            values[index] = default!;
         _version++;
         return true;
     }
@@ -525,24 +610,38 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
     private void SetBit(int bit)
     {
         if (!EnumMetadata<TKey>.IsLarge)
+        {
             _scalar |= 1UL << bit;
-        else
-            _array![bit >> 6] |= 1UL << bit;
+            return;
+        }
+
+        _array![(uint)bit >> 6] |= 1UL << bit;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void ClearBit(int bit)
     {
         if (!EnumMetadata<TKey>.IsLarge)
+        {
             _scalar &= ~(1UL << bit);
-        else
-            _array![bit >> 6] &= ~(1UL << bit);
+            return;
+        }
+
+        _array![(uint)bit >> 6] &= ~(1UL << bit);
     }
 
     [DoesNotReturn]
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static void ThrowKeyNotFound(TKey key) =>
         throw new KeyNotFoundException($"The given key '{key}' was not present in the map.");
+
+    [DoesNotReturn]
+    private static void ThrowUndefinedKey(TKey key) =>
+        throw new ArgumentOutOfRangeException(nameof(key), key, $"Value '{key}' is not a defined member of enum '{typeof(TKey).Name}'.");
+
+    [DoesNotReturn]
+    private static void ThrowDuplicateKey(TKey key) =>
+        throw new ArgumentException($"An item with the same key has already been added. Key: {key}", nameof(key));
 
     [DoesNotReturn]
     private static void ThrowCollectionModified() =>

@@ -242,6 +242,7 @@ public class EnumSet<T> : ISet<T>, IReadOnlySet<T>, IEnumBitmask<T> where T : st
     /// <param name="item">The enum value to add.</param>
     /// <returns><see langword="true"/> if <paramref name="item"/> was added; <see langword="false"/> if it was already present.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="item"/> is not a defined member of <typeparamref name="T"/>.</exception>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool Add(T item)
     {
         var bit = GetBitPositionOrThrow(item);
@@ -249,8 +250,9 @@ public class EnumSet<T> : ISet<T>, IReadOnlySet<T>, IEnumBitmask<T> where T : st
         if (!EnumMetadata<T>.IsLarge)
         {
             var previous = _scalar;
-            _scalar |= 1UL << bit;
-            if (_scalar != previous)
+            var next = previous | (1UL << bit);
+            _scalar = next;
+            if (next != previous)
             {
                 _version++;
                 return true;
@@ -258,10 +260,12 @@ public class EnumSet<T> : ISet<T>, IReadOnlySet<T>, IEnumBitmask<T> where T : st
             return false;
         }
 
-        var bucket = bit >> 6;
-        var prev = _array![bucket];
-        _array[bucket] |= 1UL << bit;
-        if (_array[bucket] != prev)
+        var array = _array!;
+        var bucket = (uint)bit >> 6;
+        var prev = array[bucket];
+        var updated = prev | (1UL << bit);
+        array[bucket] = updated;
+        if (updated != prev)
         {
             _version++;
             return true;
@@ -277,6 +281,7 @@ public class EnumSet<T> : ISet<T>, IReadOnlySet<T>, IEnumBitmask<T> where T : st
     /// </summary>
     /// <param name="item">The enum value to remove. Undefined values return <see langword="false"/>.</param>
     /// <returns><see langword="true"/> if <paramref name="item"/> was present and removed; otherwise, <see langword="false"/>.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool Remove(T item)
     {
         if (!EnumMetadata<T>.TryGetBitPosition(item, out var bit))
@@ -285,8 +290,9 @@ public class EnumSet<T> : ISet<T>, IReadOnlySet<T>, IEnumBitmask<T> where T : st
         if (!EnumMetadata<T>.IsLarge)
         {
             var previous = _scalar;
-            _scalar &= ~(1UL << bit);
-            if (_scalar != previous)
+            var next = previous & ~(1UL << bit);
+            _scalar = next;
+            if (next != previous)
             {
                 _version++;
                 return true;
@@ -294,10 +300,12 @@ public class EnumSet<T> : ISet<T>, IReadOnlySet<T>, IEnumBitmask<T> where T : st
             return false;
         }
 
-        var bucket = bit >> 6;
-        var prev = _array![bucket];
-        _array[bucket] &= ~(1UL << bit);
-        if (_array[bucket] != prev)
+        var array = _array!;
+        var bucket = (uint)bit >> 6;
+        var prev = array[bucket];
+        var updated = prev & ~(1UL << bit);
+        array[bucket] = updated;
+        if (updated != prev)
         {
             _version++;
             return true;
@@ -1230,14 +1238,17 @@ public class EnumSet<T> : ISet<T>, IReadOnlySet<T>, IEnumBitmask<T> where T : st
         if (!EnumMetadata<T>.IsLarge)
         {
             var previous = _scalar;
-            _scalar &= ~(1UL << bit);
-            return _scalar != previous;
+            var next = previous & ~(1UL << bit);
+            _scalar = next;
+            return next != previous;
         }
 
-        var bucket = bit >> 6;
-        var prev = _array![bucket];
-        _array[bucket] &= ~(1UL << bit);
-        return _array[bucket] != prev;
+        var array = _array!;
+        var bucket = (uint)bit >> 6;
+        var prev = array[bucket];
+        var updated = prev & ~(1UL << bit);
+        array[bucket] = updated;
+        return updated != prev;
     }
 
     [DoesNotReturn]

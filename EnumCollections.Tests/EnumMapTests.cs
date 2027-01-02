@@ -349,9 +349,21 @@ public class EnumMapTests
             var map = new EnumMap<SmallEnum, string> { [A] = "a" };
             var undefined = (SmallEnum)999;
 
-            Assert.That(() => map.Add(undefined, "x"), Throws.TypeOf<ArgumentOutOfRangeException>());
-            Assert.That(() => map.TryAdd(undefined, "x"), Throws.TypeOf<ArgumentOutOfRangeException>());
-            Assert.That(() => map[undefined] = "x", Throws.TypeOf<ArgumentOutOfRangeException>());
+            Assert.That(() => map.Add(undefined, "x"), Throws.TypeOf<ArgumentOutOfRangeException>()
+                .With.Property(nameof(ArgumentOutOfRangeException.ParamName)).EqualTo("key")
+                .And.Property(nameof(ArgumentOutOfRangeException.ActualValue)).EqualTo(undefined)
+                .And.Message.StartsWith($"Value '{undefined}' is not a defined member of enum '{nameof(SmallEnum)}'."));
+            Assert.That(() => map.TryAdd(undefined, "x"), Throws.TypeOf<ArgumentOutOfRangeException>()
+                .With.Property(nameof(ArgumentOutOfRangeException.ParamName)).EqualTo("key")
+                .And.Property(nameof(ArgumentOutOfRangeException.ActualValue)).EqualTo(undefined)
+                .And.Message.StartsWith($"Value '{undefined}' is not a defined member of enum '{nameof(SmallEnum)}'."));
+            Assert.That(() => map[undefined] = "x", Throws.TypeOf<ArgumentOutOfRangeException>()
+                .With.Property(nameof(ArgumentOutOfRangeException.ParamName)).EqualTo("key")
+                .And.Property(nameof(ArgumentOutOfRangeException.ActualValue)).EqualTo(undefined)
+                .And.Message.StartsWith($"Value '{undefined}' is not a defined member of enum '{nameof(SmallEnum)}'."));
+            Assert.That(() => map.Add(A, "dup"), Throws.TypeOf<ArgumentException>()
+                .With.Property(nameof(ArgumentException.ParamName)).EqualTo("key")
+                .And.Message.StartsWith($"An item with the same key has already been added. Key: {A}"));
             Assert.That(() => _ = map[undefined], Throws.TypeOf<KeyNotFoundException>());
             Assert.That(map.ContainsKey(undefined), Is.False);
             Assert.That(map.TryGetValue(undefined, out var v), Is.False);
@@ -367,9 +379,21 @@ public class EnumMapTests
             var map = new EnumMap<LargeEnum, int> { [E00] = 1 };
             var undefined = (LargeEnum)(-1);
 
-            Assert.That(() => map.Add(undefined, 2), Throws.TypeOf<ArgumentOutOfRangeException>());
-            Assert.That(() => map.TryAdd(undefined, 2), Throws.TypeOf<ArgumentOutOfRangeException>());
-            Assert.That(() => map[undefined] = 2, Throws.TypeOf<ArgumentOutOfRangeException>());
+            Assert.That(() => map.Add(undefined, 2), Throws.TypeOf<ArgumentOutOfRangeException>()
+                .With.Property(nameof(ArgumentOutOfRangeException.ParamName)).EqualTo("key")
+                .And.Property(nameof(ArgumentOutOfRangeException.ActualValue)).EqualTo(undefined)
+                .And.Message.StartsWith($"Value '{undefined}' is not a defined member of enum '{nameof(LargeEnum)}'."));
+            Assert.That(() => map.TryAdd(undefined, 2), Throws.TypeOf<ArgumentOutOfRangeException>()
+                .With.Property(nameof(ArgumentOutOfRangeException.ParamName)).EqualTo("key")
+                .And.Property(nameof(ArgumentOutOfRangeException.ActualValue)).EqualTo(undefined)
+                .And.Message.StartsWith($"Value '{undefined}' is not a defined member of enum '{nameof(LargeEnum)}'."));
+            Assert.That(() => map[undefined] = 2, Throws.TypeOf<ArgumentOutOfRangeException>()
+                .With.Property(nameof(ArgumentOutOfRangeException.ParamName)).EqualTo("key")
+                .And.Property(nameof(ArgumentOutOfRangeException.ActualValue)).EqualTo(undefined)
+                .And.Message.StartsWith($"Value '{undefined}' is not a defined member of enum '{nameof(LargeEnum)}'."));
+            Assert.That(() => map.Add(E00, 2), Throws.TypeOf<ArgumentException>()
+                .With.Property(nameof(ArgumentException.ParamName)).EqualTo("key")
+                .And.Message.StartsWith($"An item with the same key has already been added. Key: {E00}"));
             Assert.That(() => _ = map[undefined], Throws.TypeOf<KeyNotFoundException>());
             Assert.That(map.ContainsKey(undefined), Is.False);
             Assert.That(map.TryGetValue(undefined, out var v), Is.False);
@@ -984,11 +1008,17 @@ public class EnumMapTests
         {
             var map = new EnumMap<LargeEnum, object>();
             var wrRemove = AddAndRemove(map, E68);
-            var wrClear = AddAndClear(map, E00);
+            var wrRemoveOut = AddAndRemoveOut(map, E64);
+            var wrExplicitRemove = AddAndExplicitRemove(map, E69);
 
             ForceFullGc();
 
             Assert.That(wrRemove.IsAlive, Is.False);
+            Assert.That(wrRemoveOut.IsAlive, Is.False);
+            Assert.That(wrExplicitRemove.IsAlive, Is.False);
+
+            var wrClear = AddAndClear(map, E00);
+            ForceFullGc();
             Assert.That(wrClear.IsAlive, Is.False);
 
             GC.KeepAlive(map);
