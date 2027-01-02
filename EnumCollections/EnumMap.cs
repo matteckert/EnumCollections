@@ -596,6 +596,60 @@ public class EnumMap<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDiction
         GetEnumerator();
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal ref TValue GetValueRefOrNullRef(TKey key)
+    {
+        if (!EnumMetadata<TKey>.TryGetBitPosition(key, out var bit) || !IsBitSet(bit))
+            return ref Unsafe.NullRef<TValue>();
+
+        Debug.Assert((uint)bit < (uint)_values.Length);
+        return ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(_values), (nint)(uint)bit);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal ref TValue GetValueRefOrAddDefault(TKey key, out bool exists)
+    {
+        if (!EnumMetadata<TKey>.TryGetBitPosition(key, out var bit))
+            ThrowUndefinedKey(key);
+
+        var mask = 1UL << bit;
+        if (!EnumMetadata<TKey>.IsLarge)
+        {
+            var prev = _scalar;
+            if ((prev & mask) != 0)
+            {
+                exists = true;
+                Debug.Assert((uint)bit < (uint)_values.Length);
+                return ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(_values), (nint)(uint)bit);
+            }
+
+            _scalar = prev | mask;
+        }
+        else
+        {
+            var array = _array!;
+            var bucket = (uint)bit >> 6;
+            Debug.Assert(bucket < (uint)array.Length);
+            ref var bucketRef = ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(array), (nint)bucket);
+            var prev = bucketRef;
+            if ((prev & mask) != 0)
+            {
+                exists = true;
+                Debug.Assert((uint)bit < (uint)_values.Length);
+                return ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(_values), (nint)(uint)bit);
+            }
+
+            bucketRef = prev | mask;
+        }
+
+        Debug.Assert((uint)bit < (uint)_values.Length);
+        ref TValue slot = ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(_values), (nint)(uint)bit);
+        slot = default!;
+        _version++;
+        exists = false;
+        return ref slot;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private bool IsBitSet(int bit)
     {
         if (!EnumMetadata<TKey>.IsLarge)

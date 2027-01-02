@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using EnumCollections;
@@ -308,6 +309,29 @@ internal static class Program
         };
         var copy = new EnumMap<T, int>(valueTypeMap);
         Assert(copy.Count == 2 && copy[first] == 1 && copy[last] == 2, $"{typeName}: EnumMap<T, int> copy failed.");
+
+        ref var existingValRef = ref EnumCollectionsMarshal.GetValueRefOrNullRef(valueTypeMap, first);
+        Assert(!Unsafe.IsNullRef(ref existingValRef) && existingValRef == 1, $"{typeName}: GetValueRefOrNullRef present failed.");
+        existingValRef += 9;
+        Assert(valueTypeMap[first] == 10, $"{typeName}: GetValueRefOrNullRef in-place mutation failed.");
+
+        ref var absentValRef = ref EnumCollectionsMarshal.GetValueRefOrNullRef(valueTypeMap, second);
+        Assert(Unsafe.IsNullRef(ref absentValRef), $"{typeName}: GetValueRefOrNullRef absent failed.");
+
+        ref var undefinedValRef = ref EnumCollectionsMarshal.GetValueRefOrNullRef(valueTypeMap, undefinedValue);
+        Assert(Unsafe.IsNullRef(ref undefinedValRef), $"{typeName}: GetValueRefOrNullRef undefined failed.");
+
+        ref var addedValRef = ref EnumCollectionsMarshal.GetValueRefOrAddDefault(valueTypeMap, second, out var existedSecond);
+        Assert(!existedSecond && addedValRef == 0, $"{typeName}: GetValueRefOrAddDefault insert failed.");
+        addedValRef = 42;
+        Assert(valueTypeMap[second] == 42, $"{typeName}: GetValueRefOrAddDefault mutation failed.");
+
+        ref var existingSecondRef = ref EnumCollectionsMarshal.GetValueRefOrAddDefault(valueTypeMap, second, out var existedSecondAgain);
+        Assert(existedSecondAgain && existingSecondRef == 42, $"{typeName}: GetValueRefOrAddDefault existing failed.");
+
+        Assert(valueTypeMap.Remove(second), $"{typeName}: valueTypeMap.Remove failed.");
+        ref var readdedValRef = ref EnumCollectionsMarshal.GetValueRefOrAddDefault(valueTypeMap, second, out var existedAfterRemove);
+        Assert(!existedAfterRemove && readdedValRef == 0, $"{typeName}: GetValueRefOrAddDefault reset after Remove failed.");
 
         Assert(map.Remove(second), $"{typeName}: EnumMap.Remove failed.");
         Assert(readOnly.Count == 3 && !readOnly.ContainsKey(second), $"{typeName}: ReadOnlyEnumMap should reflect removal.");
